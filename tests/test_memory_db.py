@@ -364,10 +364,11 @@ def test_list_records_respects_limit(conn):
 
 def test_schema_prior_coherent_record_starts_higher(conn):
     """Tse et al. 2007: agreement with trusted memory raises the prior."""
-    trusted = memory_db.remember(conn, "FACT", "deploy uses docker compose",
-                                 confidence=0.9, source="seed")["id"]
-    conn.execute("UPDATE records SET verified=1 WHERE id=?", (trusted,))
-    conn.commit()
+    # Above the claimed cap, so the schema prior only sees it when attested.
+    memory_db.remember(conn, "FACT", "deploy uses docker compose",
+                       confidence=0.9, source="seed",
+                       trust=memory_db.TRUST_ATTESTED,
+                       evidence="operator checked")
     out = memory_db.remember(conn, "FACT", "deploy uses docker compose files",
                              confidence=0.5, source="agent")
     assert out["applied"] == "inserted"
@@ -386,7 +387,9 @@ def test_schema_prior_contradictory_starts_lower(conn):
 def test_rif_correction_penalizes_superseded_record(conn):
     """Anderson et al. 1994: a correction inhibits the record it supersedes."""
     old = memory_db.remember(conn, "FACT", "deploy runs on kubernetes",
-                             confidence=0.9, source="seed")
+                             confidence=0.9, source="seed",
+                             trust=memory_db.TRUST_ATTESTED,
+                             evidence="operator checked")
     correction = memory_db.remember(conn, "CORRECTION",
                                     "deploy runs on nomad, not kubernetes",
                                     confidence=0.8, source="agent")

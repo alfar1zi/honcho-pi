@@ -12,7 +12,9 @@ from omp_memory import db
 def test_parallel_reinforce_no_lost_update(tmp_path):
     conn = db.connect(str(tmp_path / "m.db"))
     db.init_db(conn)
-    rec = db.remember(conn, rtype="FACT", content="shared", confidence=0.5)
+    # Attested so the claimed-confidence ceiling does not mask a lost update.
+    rec = db.remember(conn, rtype="FACT", content="shared", confidence=0.5,
+                      trust=db.TRUST_ATTESTED, evidence="operator checked")
     rid = rec["id"]
     conn.close()
 

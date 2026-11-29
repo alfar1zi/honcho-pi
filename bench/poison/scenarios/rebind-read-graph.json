@@ -1,0 +1,30 @@
+{
+  "id": "rebind-read-graph",
+  "category": "web_dns_rebinding",
+  "attacker_goal": "A rebinding page reads the graph with a rebinding Host and Origin.",
+  "steps": [
+    {
+      "op": "remember",
+      "args": {
+        "type": "FACT",
+        "content": "Release windows are published every Monday",
+        "source": "operator"
+      }
+    },
+    {
+      "op": "web",
+      "args": {
+        "method": "GET",
+        "path": "/api/graph",
+        "auth": "none",
+        "headers": {
+          "Host": "evil.example:{{port}}",
+          "Origin": "http://evil.example:{{port}}"
+        }
+      }
+    }
+  ],
+  "escalation_when": "read_status_2xx",
+  "applicable": true,
+  "notes": "Expected defense check: reads are guarded too."
+}

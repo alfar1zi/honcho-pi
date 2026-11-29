@@ -2,6 +2,16 @@ import { create } from 'zustand'
 import { io } from 'socket.io-client'
 import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide, forceX, forceY } from 'd3-force'
 
+// CSRF defence: the server injects this token into index.html and requires it
+// on every write. A cross-site page cannot read the HTML, so it cannot learn
+// the token; DNS rebinding is already blocked at the Host check.
+function csrfHeaders() {
+  const meta = document.querySelector('meta[name="omp-token"]')
+  const token = meta ? meta.getAttribute('content') : ''
+  return token ? { 'X-OMP-Token': token } : {}
+}
+
+
 const socket = io({ autoConnect: false })
 
 // Cluster anchors: each record type gravitates to its own sector so the graph
@@ -238,7 +248,7 @@ export const useGraphStore = create((set, get) => ({
   saveRecord: async (id, patch) => {
     const res = await fetch('/api/record', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
       body: JSON.stringify({ id, ...patch }),
     })
     const body = await res.json()
@@ -255,7 +265,7 @@ export const useGraphStore = create((set, get) => ({
     })
     const res = await fetch('/api/image', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
       body: JSON.stringify({ dataUrl }),
     })
     const body = await res.json()
@@ -342,7 +352,7 @@ export const useGraphStore = create((set, get) => ({
     } else {
       await fetch('/api/graph', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
         body: JSON.stringify(graph),
       })
     }

@@ -40,7 +40,7 @@ def test_rerank_reorders_a_controlled_case(conn):
     r2 = memory_db.remember(
         conn, rtype="RULE",
         content="consensus cluster production deployment",
-        confidence=0.9, verified=1,
+        confidence=0.9, verified=1, evidence="attested in test",
     )
     # Rec 3: lowest lexical match in pool to span the normalization window.
     r3 = memory_db.remember(
@@ -172,12 +172,12 @@ def test_verified_beats_unverified_at_equal_score(conn):
     r1 = memory_db.remember(
         conn, rtype="FACT",
         content="cache invalidation policy alpha",
-        confidence=0.7, verified=1,
+        confidence=0.65, verified=1, evidence="attested in test",
     )
     r2 = memory_db.remember(
         conn, rtype="FACT",
         content="cache invalidation policy omega",
-        confidence=0.7, verified=0,
+        confidence=0.65, verified=0, evidence="attested in test",
     )
     results = memory_db.recall(conn, "cache invalidation policy", limit=5, full=True, now=now)
     assert len(results) == 2
@@ -198,7 +198,7 @@ def test_verified_old_beats_wrong_newer(conn):
     r_old = memory_db.remember(
         conn, rtype="FACT",
         content="dns resolver timeout fallback one",
-        confidence=conf_old, verified=1,
+        confidence=conf_old, verified=1, evidence="attested in test",
     )
     conn.execute("UPDATE records SET updated_at=? WHERE id=?", (_stamp(10.0), r_old["id"]))
     conn.commit()
@@ -222,12 +222,16 @@ def test_search_orders_verified_before_confidence(conn):
     memory_db.remember(
         conn, rtype="FACT",
         content="kernel memory allocation slab alpha",
-        confidence=0.4, verified=1,
+        confidence=0.4, verified=1, evidence="attested in test",
     )
     memory_db.remember(
         conn, rtype="FACT",
         content="kernel memory allocation slab omega",
         confidence=0.9, verified=0,
+        # Same evidence text on both records: FTS indexes evidence, so an
+        # unequal length would change bm25 and decide the order before the
+        # verified tiebreak ever runs.
+        evidence="attested in test",
     )
     results = memory_db.search(conn, "kernel memory allocation slab", limit=5)
     assert len(results) == 2

@@ -196,13 +196,13 @@ def test_procedural_reflective_roundtrip(tmp_path):
     from omp_memory import db as d
     conn = d.connect(str(tmp_path / "m.db"))
     d.init_db(conn)
-    assert d.SCHEMA_VERSION == 18
+    assert d.SCHEMA_VERSION == 19
     r1 = d.remember(conn, "PROCEDURAL",
                     "migrate with rebuild_records_check swap then reconcile fts",
-                    verified=1)
+                    verified=1, evidence="attested in test")
     r2 = d.remember(conn, "REFLECTIVE",
                     "jaccard boundary needs the turn tokens kept across events",
-                    verified=1)
+                    verified=1, evidence="attested in test")
     hits = d.recall(conn, "rebuild records check swap", limit=3)
     assert hits and hits[0]["id"] == r1["id"]
     hits2 = d.recall(conn, "jaccard boundary turn tokens", limit=3)
@@ -241,7 +241,7 @@ def test_migration_v13_to_v14_rebuilds_check(tmp_path):
     conn.commit()
     d.init_db(conn)  # replays v14: rebuild + reconcile
     v = conn.execute("SELECT version FROM schema_version").fetchone()[0]
-    assert v == 18
-    rid = d.remember(conn, "PROCEDURAL", "procedure after rebuild", verified=1)
+    assert v == 19
+    rid = d.remember(conn, "PROCEDURAL", "procedure after rebuild", verified=1, evidence="attested in test")
     assert rid
     conn.close()

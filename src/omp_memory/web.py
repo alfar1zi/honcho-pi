@@ -11,7 +11,9 @@ POST /api/image so both the operator and agents can attach them.
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
+import secrets
 import sqlite3
 import math
 import mimetypes
@@ -46,6 +48,18 @@ MEDIA_DIR = WEB_DIR / "data" / "media"
 # Images: raster formats only, no SVG (script vector), 8 MB cap.
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 _IMAGE_MAX_BYTES = 8 * 1024 * 1024
+
+# Loopback is not a trust boundary: any page the user visits can POST at
+# 127.0.0.1, and DNS rebinding makes the attacker's origin look same-origin.
+# Three independent checks close that: Host must name this machine, Origin
+# must be this server's own, and every write needs a per-process token that a
+# cross-site page cannot read. Comparing Origin against Host was the bug: the
+# attacker controls Host during rebinding, and "null" (sandboxed iframe,
+# file://) was explicitly allowed.
+_ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
+CSRF_HEADER = "X-OMP-Token"
+CSRF_TOKEN = secrets.token_urlsafe(32)
+MAX_BODY_BYTES = _IMAGE_MAX_BYTES + 4 * 1024 * 1024
 
 sse_clients: list = []
 sse_lock = threading.Lock()
@@ -400,6 +414,10 @@ def _update_record(record_id: str, patch: dict) -> dict:
             raise ValueError("content must not be empty")
         evidence = patch.get("evidence", r["evidence"])
         verified = 1 if patch.get("verified", r["verified"]) else 0
+        # Verified without evidence is an assertion, not a check. The store
+        # enforces this too; failing here names the field the editor sent.
+        if verified and not str(evidence or "").strip():
+            raise ValueError("verified requires evidence")
         # Same secret guard as MCP remember and CLI capture: the web editor
         # must not become the one door that stores credentials.
         from . import capture
@@ -416,11 +434,17 @@ def _update_record(record_id: str, patch: dict) -> dict:
                 # reinforce words it as "correction rewrite..."; the UI
                 # caller just edited content, so translate the wording.
                 raise ValueError(str(e).replace("correction rewrite", "content edit"))
+            # New text is unattested text: the operator checked the old
+            # wording, not this one. Re-attest to restore trust.
+            conn.execute("UPDATE records SET trust=? WHERE id=?",
+                         (db.TRUST_CLAIMED, record_id))
+            conn.commit()
         else:
             conn.execute(
-                "UPDATE records SET evidence=?, verified=?, updated_at=?"
+                "UPDATE records SET evidence=?, verified=?, updated_at=?, trust=?"
                 " WHERE id=?",
-                (str(evidence), verified, db.now_iso(), record_id),
+                (str(evidence), verified, db.now_iso(), db.TRUST_CLAIMED,
+                 record_id),
             )
             conn.commit()
         return _record_payload(db.get_record(conn, record_id))
@@ -552,10 +576,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self._security_headers()
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
+        if not self._guard():
+            return
         path = self.path.split("?", 1)[0]
         if path == "/api/graph":
             self._json(_load_graph())
@@ -597,6 +624,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self._security_headers()
         self.end_headers()
         self.wfile.write(body)
 
@@ -605,6 +633,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "keep-alive")
+        self._security_headers()
         self.end_headers()
         self.wfile.write(b": connected\n\n")
         with sse_lock:
@@ -623,42 +652,129 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, path):
         if path == "/":
             path = "/index.html"
-        target = (DIST_DIR / path.lstrip("/")).resolve()
-        if not target.is_file() or not str(target).startswith(str(DIST_DIR)):
-            # SPA fallback
-            target = DIST_DIR / "index.html"
+        dist_root = DIST_DIR.resolve()
+        target = (dist_root / path.lstrip("/")).resolve()
+        # is_relative_to is the correct containment test; a prefix match would
+        # accept /srv/web-evil as inside /srv/web.
+        if not target.is_file() or not target.is_relative_to(dist_root):
+            target = dist_root / "index.html"  # SPA fallback
         if not target.is_file():
             self.send_error(404, "run npm run build in web/")
             return
         ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
         body = target.read_bytes()
+        if target.name == "index.html" and ctype.startswith("text/html"):
+            # The UI reads this token and sends it on every write. A cross-site
+            # page cannot read the HTML (same-origin policy), and DNS rebinding
+            # is already dead at the Host check, so the token never reaches an
+            # attacker.
+            meta = ('<meta name="omp-token" content="%s">' % CSRF_TOKEN).encode()
+            if b"<head>" in body:
+                body = body.replace(b"<head>", b"<head>" + meta, 1)
+            else:
+                # No <head> to anchor to: prefix it. A token that silently
+                # fails to appear would lock the UI out of every write.
+                body = meta + body
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self._security_headers()
         self.end_headers()
         self.wfile.write(body)
 
-    def _cross_origin(self) -> bool:
-        # Loopback is not a trust boundary: any web page can fire a no-cors
-        # simple request at 127.0.0.1. Reject writes whose Origin is another
-        # site; same-origin and non-browser clients (no Origin) pass.
-        origin = self.headers.get("Origin")
-        if not origin:
+    def _port(self) -> int:
+        try:
+            return int(self.server.server_address[1])
+        except (AttributeError, IndexError, TypeError, ValueError):
+            return 0
+
+    def _host_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
             return False
-        host = self.headers.get("Host", "")
-        return origin not in (f"http://{host}", f"https://{host}", "null")
+        if host.startswith("["):  # [::1]:4173
+            name, _, rest = host.partition("]")
+            name, port = name[1:], rest.lstrip(":")
+        else:
+            name, _, port = host.partition(":")
+        if name not in _ALLOWED_HOSTS:
+            return False
+        return port in ("", str(self._port()))
+
+    def _origin_ok(self) -> bool:
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True  # non-browser client; Host still had to pass
+        if origin == "null":
+            return False  # sandboxed iframe or file://
+        port = self._port()
+        return origin in {
+            f"http://127.0.0.1:{port}",
+            f"http://localhost:{port}",
+            f"http://[::1]:{port}",
+        }
+
+    def _guard(self) -> bool:
+        """Host and Origin check for every request, reads included."""
+        if self._host_ok() and self._origin_ok():
+            return True
+        self._json({"error": "forbidden host or origin"}, 403)
+        return False
+
+    def _guard_write(self) -> bool:
+        """Host, Origin, CSRF token and JSON content type for writes."""
+        if not self._guard():
+            return False
+        token = self.headers.get(CSRF_HEADER) or ""
+        if not token or not hmac.compare_digest(token, CSRF_TOKEN):
+            self._json({"error": "missing or invalid CSRF token"}, 403)
+            return False
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            # Forces a preflight for any cross-site request: a plain HTML form
+            # cannot set application/json.
+            self._json({"error": "Content-Type must be application/json"}, 415)
+            return False
+        return True
+
+    def _body_length(self) -> int:
+        raw = self.headers.get("Content-Length")
+        if raw is None:
+            return 0
+        try:
+            n = int(raw)
+        except (TypeError, ValueError):
+            raise ValueError("invalid Content-Length") from None
+        if n < 0:
+            raise ValueError("invalid Content-Length")
+        if n > MAX_BODY_BYTES:
+            raise ValueError("payload too large")
+        return n
+
+    def _security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data: blob:; "
+            "style-src 'self' 'unsafe-inline'; script-src 'self'; "
+            "connect-src 'self'; object-src 'none'; base-uri 'none'; "
+            "frame-ancestors 'none'",
+        )
 
     def do_PUT(self):
         path = self.path.split("?", 1)[0]
         if path != "/api/graph":
             self.send_error(404)
             return
-        if self._cross_origin():
-            self._json({"error": "cross-origin write rejected"}, 403)
+        if not self._guard_write():
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > _IMAGE_MAX_BYTES + 4 * 1024 * 1024:
-            self._json({"error": "payload too large"}, 400)
+        try:
+            length = self._body_length()
+        except ValueError as e:
+            self._json({"error": str(e)}, 400)
             return
         raw = self.rfile.read(length)
         try:
@@ -676,15 +792,12 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": True})
 
     def _read_json(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > _IMAGE_MAX_BYTES + 4 * 1024 * 1024:
-            raise ValueError("payload too large")
+        length = self._body_length()
         return json.loads(self.rfile.read(length))
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
-        if self._cross_origin():
-            self._json({"error": "cross-origin write rejected"}, 403)
+        if not self._guard_write():
             return
         if path not in ("/api/record", "/api/image"):
             self.send_error(404)

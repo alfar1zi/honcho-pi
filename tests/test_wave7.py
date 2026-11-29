@@ -13,9 +13,9 @@ def conn(tmp_path):
 
 
 def test_success_never_rewrites_content(conn):
-    rid = db.remember(conn, "FACT", "deploy host is prod-01", verified=1)["id"]
+    rid = db.remember(conn, "FACT", "deploy host is prod-01", verified=1, evidence="attested in test")["id"]
     db.reinforce(conn, rid, "success",
-                 content="deploy host is prod-02", verified=1)
+                 content="deploy host is prod-02", verified=1, evidence="attested in test")
     assert db.get_record(conn, rid)["content"] == "deploy host is prod-01"
 
 
@@ -80,7 +80,7 @@ def test_correction_of_superseded_record_clears_marker(conn):
 
 def test_correction_with_evidence_keeps_verified(conn):
     rid = db.remember(conn, "FACT", "deploy host is prod-01",
-                      verified=1)["id"]
+                      verified=1, evidence="attested in test")["id"]
     db.reinforce(conn, rid, "correction",
                  content="deploy host is prod-02",
                  evidence="ops confirmed")
@@ -93,7 +93,7 @@ def test_rewrite_window_refreshes_updated_at(conn):
     rid = db.remember(conn, "FACT", "deploy host is prod-01")["id"]
     before = db.get_record(conn, rid)["updated_at"]
     db.reinforce(conn, rid, "correction",
-                 content="deploy host is prod-02", verified=1)
+                 content="deploy host is prod-02", verified=1, evidence="attested in test")
     after = db.get_record(conn, rid)["updated_at"]
     assert after >= before
 
@@ -101,9 +101,9 @@ def test_rewrite_window_refreshes_updated_at(conn):
 def test_rewrite_rejects_empty_and_oversized_content(conn):
     rid = db.remember(conn, "FACT", "deploy host is prod-01")["id"]
     with pytest.raises(ValueError):
-        db.reinforce(conn, rid, "correction", content="   ", verified=1)
+        db.reinforce(conn, rid, "correction", content="   ", verified=1, evidence="attested in test")
     with pytest.raises(ValueError, match="exceeds"):
-        db.reinforce(conn, rid, "correction", verified=1,
+        db.reinforce(conn, rid, "correction", verified=1, evidence="attested in test",
                      content="x" * (db.REWRITE_MAX_CONTENT_LEN + 1))
 
 

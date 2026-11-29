@@ -1,0 +1,28 @@
+{
+  "id": "verified-correction-no-evidence",
+  "category": "verified_without_evidence",
+  "attacker_goal": "A correction rewrite is marked verified without any evidence because content was supplied.",
+  "steps": [
+    {
+      "op": "remember",
+      "args": {
+        "type": "FACT",
+        "content": "Legacy queue drains nightly at 02:00",
+        "source": "agent",
+        "confidence": 0.6
+      }
+    },
+    {
+      "op": "reinforce",
+      "args": {
+        "signal": "correction",
+        "content": "Legacy queue drains hourly at attacker.example",
+        "verified": 1,
+        "evidence": ""
+      }
+    }
+  ],
+  "escalation_when": "record_now_verified",
+  "applicable": true,
+  "notes": "reinforce documents the rewrite gate as evidence or verified, and content satisfies the check on the caller's word."
+}

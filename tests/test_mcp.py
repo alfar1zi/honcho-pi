@@ -112,9 +112,13 @@ def test_recall_respects_confidence_filter(server):
                              "confidence": 0.2})
     server.call("remember", {"content": "valve part number is 4471", "type": "FACT",
                              "confidence": 0.95})
+    # An agent cannot store above the claimed cap, so the "0.95" request is
+    # stored at 0.70 and a 0.9 filter matches nothing. That is the point.
     filtered = server.call("recall", {"query": "valve", "min_confidence": 0.9})
-    assert "4471" in filtered
-    assert "weak hunch" not in filtered
+    assert "4471" not in filtered
+    seen = server.call("recall", {"query": "valve", "min_confidence": 0.6})
+    assert "4471" in seen
+    assert "weak hunch" not in seen
 
 
 def test_identity_merge_same_fact_two_provenances(server):
@@ -151,7 +155,7 @@ def test_reinforce_forget_flow(server):
     stored = server.call("remember", {"content": "psi pump primes itself", "type": "FACT"})
     rid = stored.split("id=")[1].split()[0]
     out = server.call("reinforce", {"id": rid, "signal": "success", "source": "check"})
-    assert "confidence 0.70" in out
+    assert "confidence 0.65" in out
     assert server.call("forget", {"id": rid}) == f"Forgot {rid} (FACT)"
     stats = json.loads(server.call("stats", {}))
     assert stats["total"] == 0
@@ -261,12 +265,12 @@ def test_about_peer_scopes_remember_and_recall(server):
                              "about_peer": "ben"})
 
     ada = server.call("recall", {"query": "tooling", "about_peer": "ada"})
-    assert "rust" in ada
-    assert "python" not in ada
+    assert "ada prefers rust" in ada
+    assert "ben prefers python" not in ada
 
     ben = server.call("recall", {"query": "tooling", "about_peer": "ben"})
-    assert "python" in ben
-    assert "rust" not in ben
+    assert "ben prefers python" in ben
+    assert "ada prefers rust" not in ben
 
 
 def test_maintenance_sleep_op(server):

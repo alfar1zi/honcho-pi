@@ -93,7 +93,7 @@ def test_sleep_pass_never_evicts_unscoped_or_verified(conn):
     unscoped = memory_db.remember(conn, "INFERENCE", "no project here",
                                   confidence=0.2)
     verified = memory_db.remember(conn, "FACT", "confirmed by operator",
-                                  confidence=0.2, project_id="p2", verified=1)
+                                  confidence=0.2, project_id="p2", verified=1, evidence="attested in test")
     filler = [memory_db.remember(conn, "INFERENCE", f"filler row {i}",
                                  confidence=0.5, project_id="p2")
               for i in range(3)]

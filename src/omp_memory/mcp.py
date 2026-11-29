@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import sqlite3
 import sys
 import threading
@@ -53,6 +54,23 @@ PROTOCOL_VERSION = "2024-11-05"
 
 MAX_CONTENT = 4000
 MAX_RECALL_DEFAULT = db.env_int("HONCHO_MAX_RECALL", 8, 1, 50)
+
+# The source of every write that comes through this server, generated here
+# rather than accepted from the agent. An agent-supplied source string let one
+# agent present as two corroborating sources ("sessA", "sessB") and promote its
+# own inference to FACT. One process is one source; HTTP mode keys per token.
+_SERVER_SOURCE = "mcp:" + secrets.token_urlsafe(8)
+_SERVER_SOURCES: Dict[str, str] = {}
+
+
+def _server_source(user: str = "") -> str:
+    """The write source for this connection. Same caller, same source."""
+    if not user:
+        return _SERVER_SOURCE
+    src = _SERVER_SOURCES.get(user)
+    if src is None:
+        src = _SERVER_SOURCES[user] = "mcp:" + secrets.token_urlsafe(8)
+    return src
 
 # Last recall result per user ("" for single-tenant). Reinforce without an id
 # targets these: the agent that just used a recalled memory does not always
@@ -188,6 +206,20 @@ def _as_float(value, default: float) -> float:
     return parsed
 
 
+def _one_line(text: str, limit: int) -> str:
+    """Collapse newlines so evidence cannot fabricate extra listing lines.
+
+    A bare newline is not the only spoof: a line that starts like a result row
+    ("- [FACT] ... confidence=1.00 verified") reads as one even inside a
+    sentence. The bracket is defused so it cannot be mistaken for the tool's
+    own output format.
+    """
+    import re as _re
+    flat = " ".join((text or "").splitlines())
+    flat = _re.sub(r"-\s*\[", "- (", flat)
+    return _clip(flat, limit)
+
+
 def _clip(text: str, limit: int = MAX_CONTENT) -> str:
     text = (text or "").strip()
     return text if len(text) <= limit else text[: limit - 3] + "..."
@@ -265,10 +297,13 @@ def tool_recall(args: Dict[str, Any], user: str = "") -> str:
         out = [f"Recalled {len(rows)} memory record(s) for {query!r}:"]
         for r in rows:
             flag = "verified" if r["verified"] else "unverified"
+            trust = r.get("trust", "claimed")
             out.append(
                 f"- [{r['type']}] {_clip(r['content'], 500)}\n"
                 f"  id={r['id']} confidence={float(r['confidence']):.2f} {flag}"
-                + (f" evidence={_clip(r['evidence'], 200)}" if r["evidence"] else "")
+                f" trust={trust}"
+                + (f" evidence={_one_line(r['evidence'], 200)}"
+                   if r["evidence"] else "")
             )
         cf = db.conflicts(conn, [r["id"] for r in rows])
         if cf:
@@ -304,14 +339,38 @@ def tool_remember(args: Dict[str, Any], user: str = "") -> str:
         leaked = _scan_secret(content + " " + str(args.get("evidence") or ""))
         if leaked:
             return f"remember: refused, possible secret detected ({leaked})"
+        if rtype in ("RULE", "PROCEDURAL"):
+            from . import capture
+            danger = capture.dangerous_instructions(content)
+            if danger:
+                # A rule an agent wrote that runs commands is an execution
+                # path, not a memory. Park it for the operator's review.
+                pid = db.stage_write(conn, {
+                    "rtype": rtype, "content": _clip(content),
+                    "evidence": _clip(str(args.get("evidence") or "")),
+                    "confidence": min(_as_float(args.get("confidence"), 0.6),
+                                      db.CLAIMED_CONFIDENCE_CAP),
+                    "source": _server_source(user),
+                    "tags": str(args.get("tags") or ""),
+                    "session_id": str(args.get("session") or ""),
+                    "project_id": str(args.get("project") or "")})
+                return (f"remember: quarantined as pending write {pid} "
+                        f"({danger[0][0]}); an operator must approve it with: "
+                        f"omp-memory maintenance approve --pending-id {pid}")
+        # Trust boundary: an agent cannot verify itself, name its own source,
+        # or self-assign high confidence. `verified` from the arguments is
+        # dropped (reported below), the source is this server's, and the store
+        # caps a claimed confidence.
+        wanted_verified = bool(args.get("verified"))
         result = db.remember(
             conn,
             rtype=rtype,
             content=_clip(content),
-            evidence=_clip(str(args.get("evidence") or "")),
-            verified=1 if args.get("verified") else 0,
+            evidence=_clip(_neutralize_fence(str(args.get("evidence") or ""))),
+            verified=0,
             confidence=_as_float(args.get("confidence"), 0.6),
-            source=str(args.get("source") or "agent"),
+            trust=db.TRUST_CLAIMED,
+            source=_server_source(user),
             tags=str(args.get("tags") or ""),
             session_id=str(args.get("session") or ""),
             project_id=str(args.get("project") or ""),
@@ -345,8 +404,11 @@ def tool_remember(args: Dict[str, Any], user: str = "") -> str:
         rec = db.get_record(conn, rid) or {}
         out = (
             f"Stored {rtype} id={rid} confidence={float(rec.get('confidence', 0)):.2f} "
-            f"verified={'yes' if rec.get('verified') else 'no'} ({result['applied']})"
+            f"trust={rec.get('trust', 'claimed')} ({result['applied']})"
         )
+        if wanted_verified:
+            out += ("\nverified=True was ignored: an agent cannot verify its own "
+                    "record. Ask the operator to run: omp-memory attest " + rid)
         # Near-duplicates were reported, not merged; the caller should read this.
         if result.get("advisory"):
             out += f"\n{result['advisory']}"
@@ -379,7 +441,7 @@ def tool_reinforce(args: Dict[str, Any], user: str = "") -> str:
             new_conf = db.reinforce(conn, rid, signal,
                                     content=content or None,
                                     evidence=evidence,
-                                    source=str(args.get("source") or "recall"))
+                                    source=_server_source(user))
         except ValueError as exc:
             return f"reinforce: {exc}"
         out = f"Reinforced {rid} with {signal} -> confidence {new_conf:.2f}"

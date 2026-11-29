@@ -52,7 +52,7 @@ def test_numeric_guard_blocks_unit_change():
 
 
 def test_idf_veto_inert_on_tiny_corpus(conn):
-    db.remember(conn, "FACT", "alpha beta gamma delta", verified=1)
+    db.remember(conn, "FACT", "alpha beta gamma delta", verified=1, evidence="attested in test")
     assert db._idf_veto(conn, "alpha beta gamma delta epsilon", "alpha beta gamma delta") is False
 
 
@@ -83,9 +83,9 @@ def test_idf_veto_uses_relative_rarity(conn):
 
 def test_supersede_closes_valid_until(conn):
     db.remember(conn, "FACT", "deploy pipeline uses docker buildx for images",
-                verified=1, confidence=0.9, valid_from="2026-01-01")
+                verified=1, evidence="attested in test", confidence=0.9, valid_from="2026-01-01")
     winner = db.remember(conn, "FACT", "deploy pipeline uses kaniko builds for images",
-                         verified=1, confidence=0.9, valid_from="2026-06-01")
+                         verified=1, evidence="attested in test", confidence=0.9, valid_from="2026-06-01")
     db.reinforce(conn, winner["id"], signal="correction",
                  content="deploy pipeline uses kaniko builds for images only",
                  evidence="ops ticket", source="ops")
@@ -153,7 +153,7 @@ def test_new_retrievals_after_consolidation_earn_again(conn):
 
 def test_low_trust_unverified_is_penalized_below_verified(conn):
     true = db.remember(conn, "FACT", "release cadence is weekly on tuesdays",
-                       verified=1, confidence=0.9, source="agent")
+                       verified=1, evidence="attested in test", confidence=0.9, source="agent")
     db.remember(conn, "FACT", "release cadence is weekly on tuesdays always",
                 verified=0, confidence=0.9, source="auto-capture")
     hits = db.recall(conn, "release cadence weekly tuesdays", limit=5)
@@ -173,7 +173,7 @@ def test_provenance_penalty_is_off_for_trusted_sources(conn):
 
 def test_provenance_penalty_does_not_apply_to_verified(conn):
     v = db.remember(conn, "FACT", "gateway timeout is thirty seconds",
-                    verified=1, confidence=0.9, source="auto-capture")
+                    verified=1, evidence="attested in test", confidence=0.9, source="auto-capture")
     hits = db.recall(conn, "gateway timeout thirty seconds", limit=5)
     assert hits and hits[0]["id"] == v["id"]
 
@@ -191,7 +191,7 @@ def test_forgotten_content_leaves_the_db_file(tmp_path, monkeypatch):
     c = db.connect(path)
     db.init_db(c)
     canary = "SECRETCANARYVALUE should vanish from disk"
-    rec = db.remember(c, "FACT", canary, verified=1)
+    rec = db.remember(c, "FACT", canary, verified=1, evidence="attested in test")
     c.commit()
     # With secure_delete and WAL the text may live in the WAL, not the main
     # file, so search both before asserting it is gone.
@@ -268,14 +268,30 @@ def test_record_signals_bulk_matches_single(conn):
 def test_large_content_does_not_crash_write(conn):
     for i in range(10):
         db.remember(conn, "FACT", f"seed record {i} about alpha beta")
-    rec = db.remember(conn, "FACT", "x" * 200000)
-    assert rec["action"] in ("create", "update")
+    # An oversized body is refused with a nameable fix, not a crash. A row that
+    # large can only exist from before the ceiling, so insert one directly and
+    # prove the read path still copes with it.
+    import pytest
+    with pytest.raises(ValueError, match="over the 2000 limit"):
+        db.remember(conn, "FACT", "x" * 200000)
+    stamp = db.now_iso()
+    conn.execute("INSERT INTO records (id,type,content,created_at,updated_at)"
+                 " VALUES (?,?,?,?,?)", ("legacy-big", "FACT", "z" * 5000,
+                                         stamp, stamp))
+    conn.commit()  # the records trigger keeps FTS in sync
+    assert db.search(conn, "z" * 40, limit=5) is not None
 
 
 def test_like_token_is_capped(conn):
     assert db.MAX_LIKE_TOKEN <= 128
-    rec = db.remember(conn, "FACT", "y" * 5000)
-    assert rec["id"]
+    stamp = db.now_iso()
+    conn.execute("INSERT INTO records (id,type,content,created_at,updated_at)"
+                 " VALUES (?,?,?,?,?)", ("legacy-wide", "FACT", "y" * 5000,
+                                         stamp, stamp))
+    conn.commit()  # the records trigger keeps FTS in sync
+    # The LIKE prefilter must clamp the token, or this raises
+    # "LIKE or GLOB pattern too complex".
+    assert db.search(conn, "y" * 400, limit=5) is not None
 
 
 def test_mcp_numeric_args_are_tolerant(conn):
@@ -532,7 +548,7 @@ def test_recall_ordering_is_mmr_not_score(conn):
 def test_stale_record_scores_lower(conn):
     """check_anchors sets stale=1; that must change rank, not just a column."""
     rec = db.remember(conn, "FACT", "cache ttl is sixty seconds for sessions",
-                      verified=1, confidence=0.9)
+                      verified=1, evidence="attested in test", confidence=0.9)
     q = "cache ttl sixty seconds"
     before = [h for h in db.recall(conn, q, limit=3) if h["id"] == rec["id"]][0]["score"]
     conn.execute("UPDATE records SET stale=1 WHERE id=?", (rec["id"],))
@@ -544,8 +560,8 @@ def test_stale_record_scores_lower(conn):
 
 def test_sleep_prune_keeps_facts_that_differ_in_numbers(conn):
     """The write path refuses this merge; the prune must not be looser."""
-    db.upsert_record(conn, "FACT", "retention limit is 30 days for staging", verified=1)
-    db.upsert_record(conn, "FACT", "retention limit is 45 days for staging", verified=1)
+    db.upsert_record(conn, "FACT", "retention limit is 30 days for staging", verified=1, evidence="attested in test")
+    db.upsert_record(conn, "FACT", "retention limit is 45 days for staging", verified=1, evidence="attested in test")
     report = db.sleep_pass(conn, apply=True)
     assert report.get("merged", []) == []
     assert conn.execute("SELECT COUNT(*) FROM records").fetchone()[0] == 2
@@ -594,7 +610,7 @@ def test_explain_terms_sum_to_the_score(conn):
     """The decomposition must be able to reproduce the ranking exactly."""
     for i in range(6):
         db.remember(conn, "FACT", f"explain probe {i} about caching layers",
-                    verified=1 if i % 2 else 0, confidence=0.6 + i / 20)
+                    verified=1, evidence="attested in test", confidence=0.6 + i / 20)
     hits = db.recall(conn, "explain probe caching", limit=5, explain=True)
     assert hits
     for h in hits:
@@ -604,7 +620,8 @@ def test_explain_terms_sum_to_the_score(conn):
 
 
 def test_explain_reports_heat_decomposition(conn):
-    rec = db.remember(conn, "FACT", "heat breakdown probe about queues", confidence=0.8)
+    rec = db.remember(conn, "FACT", "heat breakdown probe about queues",
+                      confidence=0.8, trust=db.TRUST_ATTESTED, evidence="operator checked")
     before = db.recall(conn, "heat breakdown probe queues", limit=1, explain=True)
     base_conf = before[0]["explain"]["heat_parts"]["confidence"]
     assert base_conf == 0.8
@@ -626,7 +643,7 @@ def test_explain_off_by_default(conn):
 
 
 def test_explain_penalty_is_negative_when_superseded(conn):
-    a = db.remember(conn, "FACT", "superseded probe value alpha", verified=1)
+    a = db.remember(conn, "FACT", "superseded probe value alpha", verified=1, evidence="attested in test")
     conn.execute("UPDATE records SET superseded_by=? WHERE id=?", (a["id"], a["id"]))
     conn.commit()
     hits = db.recall(conn, "superseded probe value", limit=1, explain=True)

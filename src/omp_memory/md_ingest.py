@@ -190,7 +190,21 @@ def ingest_md(conn, db_mod, root: Path = None, apply: bool = False) -> dict:
     except (OSError, json.JSONDecodeError):
         state = {}
 
-    files = sorted(p for p in root.rglob("*.md") if p.name in INGEST_FILENAMES)
+    root_resolved = root.resolve()
+    files = []
+    for candidate in sorted(root.rglob("*.md")):
+        if candidate.name not in INGEST_FILENAMES:
+            continue
+        # rglob follows a symlinked directory, so a file "inside" the root can
+        # resolve outside it. Ingesting it would import whatever the link
+        # points at (a private key, a shell history) into long-term memory.
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            continue
+        if not resolved.is_relative_to(root_resolved):
+            continue
+        files.append(candidate)
     written = 0
     considered = 0
     details = []
@@ -209,7 +223,14 @@ def ingest_md(conn, db_mod, root: Path = None, apply: bool = False) -> dict:
         except OSError as exc:
             details.append({"file": key, "skipped": f"unreadable: {exc}"})
             continue
-        entries = entries_after_tombstone(text)
+        from . import capture, context
+        entries = []
+        for body in entries_after_tombstone(text):
+            # This file was written by another tool, not by this process: it
+            # gets the same treatment as any untrusted import.
+            if capture.scan_text(body):
+                continue
+            entries.append(context._neutralize_fence(body))
         considered += len(entries)
         # Order matters: the folder is "-Documents-project-demo--", so stripping
         # hyphens first turns the marker into "Documents-project-demo" and the

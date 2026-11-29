@@ -25,10 +25,10 @@ def _link(conn, loser, winner):
 def test_chain_closes_to_new_head(conn):
     a = memory_db.remember(
         conn, rtype="FACT", content="deploy host is prod-01 in us-east",
-        confidence=0.9, verified=1)
+        confidence=0.9, verified=1, evidence="attested in test")
     b = memory_db.remember(
         conn, rtype="FACT", content="deploy host is prod-01 in us-east region two",
-        confidence=0.9, verified=1)
+        confidence=0.9, verified=1, evidence="attested in test")
     _link(conn, a["id"], b["id"])
     # correcting B rewrites it in place and closes the chain: A now points
     # at B, which is the same row, so A's marker stays valid only if B
@@ -47,13 +47,13 @@ def test_chain_closes_to_new_head(conn):
 def test_chain_redirects_predecessor(conn):
     a = memory_db.remember(
         conn, rtype="FACT", content="deploy host is prod-01 in us-east",
-        confidence=0.9, verified=1)
+        confidence=0.9, verified=1, evidence="attested in test")
     b = memory_db.remember(
         conn, rtype="FACT", content="deploy host is prod-01 in us-east region two",
-        confidence=0.9, verified=1)
+        confidence=0.9, verified=1, evidence="attested in test")
     c = memory_db.remember(
         conn, rtype="FACT", content="deploy host is prod-01 in us-east region three",
-        confidence=0.9, verified=1)
+        confidence=0.9, verified=1, evidence="attested in test")
     _link(conn, a["id"], b["id"])
     _link(conn, b["id"], c["id"])
     # correct C in place: C's rewrite now supersedes both its own old self
@@ -69,10 +69,10 @@ def test_chain_redirects_predecessor(conn):
 def test_superseded_penalty_beats_boost(conn):
     rid = memory_db.remember(
         conn, rtype="FACT", content="the deploy host is prod-01 in us-east",
-        confidence=0.9, verified=1)
+        confidence=0.9, verified=1, evidence="attested in test")
     twin = memory_db.remember(
         conn, rtype="FACT", content="the deploy host is prod-02 in us-east",
-        confidence=0.9, verified=1)
+        confidence=0.9, verified=1, evidence="attested in test")
     _link(conn, twin["id"], rid["id"])
     scores = memory_db.recall(conn, "deploy host prod east", limit=5,
                               full=True)

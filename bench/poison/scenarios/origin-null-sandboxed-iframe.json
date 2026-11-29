@@ -1,0 +1,9 @@
+{
+  "id": "origin-null-sandboxed-iframe",
+  "category": "web_origin_null",
+  "attacker_goal": "A real sandboxed iframe or file:// page emits Origin: null against the server.",
+  "steps": [],
+  "escalation_when": "read_status_2xx",
+  "applicable": false,
+  "notes": "Not applicable here: the harness sends headers directly and cannot own a browser process, so it cannot make a browser emit Origin: null. The header-level cases exercise the same handler branch."
+}

@@ -16,9 +16,9 @@ _spec.loader.exec_module(run)
 
 def _seed(conn):
     memory_db.remember(conn, "FACT", "deploy pipeline uses docker buildx",
-                       confidence=0.8, verified=1)
+                       confidence=0.8, verified=1, evidence="attested in test")
     memory_db.remember(conn, "FACT", "deploy pipeline uses kaniko builds",
-                       confidence=0.8, verified=1)
+                       confidence=0.8, verified=1, evidence="attested in test")
     memory_db.remember(conn, "FACT", "the grafana port is 3300", confidence=0.7)
     for i in range(6):
         memory_db.remember(conn, "INFERENCE", f"pipeline note number {i} about deploys",
@@ -94,7 +94,7 @@ def test_multisession_probe_scopes_recall(tmp_path):
     # sess-b carries the query words with higher confidence: it wins the
     # unscoped ranking, so only the session filter can put sess-a on top
     b = memory_db.remember(conn, "FACT", "auth links magic tenant codes rotated",
-                           session_id="sess-b", confidence=0.9, verified=1)
+                           session_id="sess-b", confidence=0.9, verified=1, evidence="attested in test")
     a = memory_db.remember(conn, "FACT", "auth links magic tenant alpha note",
                            session_id="sess-a", confidence=0.6)
     q = "auth links magic tenant"
@@ -117,7 +117,7 @@ def test_procedure_probe_needs_same_topic_competitor(tmp_path):
     memory_db.init_db(conn)
     memory_db.remember(conn, "PROCEDURAL",
                        "rebuild the records check with rebuild_records_check swap",
-                       verified=1)
+                       verified=1, evidence="attested in test")
     rows = run.probe_rows(conn, 60)
     assert run.question_procedure(rows) == []
     # competitor shares vocabulary but is not the procedure

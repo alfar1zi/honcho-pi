@@ -24,7 +24,7 @@ def test_decide_delete_on_discredited_duplicate(conn):
 
 def test_decide_noop_on_fully_confirmed_fact(conn):
     rid = memory_db.remember(conn, "FACT", "auth uses magic links",
-                             confidence=0.96, verified=1)["id"]
+                             confidence=0.96, verified=1, evidence="attested in test")["id"]
     decision = memory_db.decide(conn, "auth uses magic links")
     assert decision["action"] == "noop"
     assert decision["id"] == rid
@@ -41,7 +41,7 @@ def test_decide_update_still_fires_on_unverified_duplicate(conn):
 def test_decide_delete_requires_unverified(conn):
     # a verified record with a failure signal is still confirmed state
     rid = memory_db.remember(conn, "FACT", "the port is 8080",
-                             confidence=0.6, verified=1)["id"]
+                             confidence=0.6, verified=1, evidence="attested in test")["id"]
     _discredit(conn, rid)
     decision = memory_db.decide(conn, "the port is 8080")
     assert decision["action"] == "update"

@@ -22,8 +22,10 @@ def _git_test_env(monkeypatch):
 
 def test_export_is_byte_identical_on_repeat(conn, tmp_path):
     """Repeat export to the same directory produces identical bytes and written == []."""
-    memory_db.remember(conn, rtype="FACT", content="Apples are fruit.", confidence=0.9, verified=1)
-    memory_db.remember(conn, rtype="RULE", content="Always run tests.", confidence=0.95, verified=1)
+    memory_db.remember(
+        conn, rtype="FACT", content="Apples are fruit.", confidence=0.9, verified=1, evidence="attested in test")
+    memory_db.remember(
+        conn, rtype="RULE", content="Always run tests.", confidence=0.95, verified=1, evidence="attested in test")
     memory_db.remember(conn, rtype="DECISION", content="Use SQLite.", confidence=0.85, verified=0)
 
     out_dir = tmp_path / "mirror"
@@ -95,7 +97,8 @@ def test_export_refuses_a_file_path(conn, tmp_path):
 
 def test_manifest_lists_every_file_with_a_sha256(conn, tmp_path):
     """Manifest records every exported file with a matching sha256 checksum."""
-    memory_db.remember(conn, rtype="FACT", content="Fact entry.", confidence=0.8, verified=1)
+    memory_db.remember(
+        conn, rtype="FACT", content="Fact entry.", confidence=0.8, verified=1, evidence="attested in test")
     memory_db.remember(conn, rtype="RULE", content="Rule entry.", confidence=0.9, verified=0)
 
     out_dir = tmp_path / "mirror"
@@ -123,7 +126,8 @@ def test_manifest_lists_every_file_with_a_sha256(conn, tmp_path):
 
 def test_stale_file_from_old_manifest_is_removed(conn, tmp_path):
     """Files tracked in the old manifest but omitted in the new export are removed."""
-    memory_db.remember(conn, rtype="FACT", content="Fact entry.", confidence=0.8, verified=1)
+    memory_db.remember(
+        conn, rtype="FACT", content="Fact entry.", confidence=0.8, verified=1, evidence="attested in test")
     memory_db.remember(conn, rtype="RULE", content="Rule entry.", confidence=0.9, verified=0)
 
     out_dir = tmp_path / "mirror"
@@ -145,7 +149,8 @@ def test_file_not_in_manifest_is_preserved(conn, tmp_path):
     user_file = out_dir / "NOTES.txt"
     user_file.write_text("User personal notes.", encoding="utf-8")
 
-    memory_db.remember(conn, rtype="FACT", content="Some fact.", confidence=0.8, verified=1)
+    memory_db.remember(
+        conn, rtype="FACT", content="Some fact.", confidence=0.8, verified=1, evidence="attested in test")
     res = memory_db.export_markdown(conn, out_dir)
 
     assert user_file.exists()
@@ -164,7 +169,9 @@ def test_symlink_escape_is_rejected(conn, tmp_path):
         (out_dir / "fact.md").symlink_to(outside_target)
     except (OSError, NotImplementedError):
         pytest.skip("symlinks unavailable: Windows needs Developer Mode or admin rights")
-    memory_db.remember(conn, rtype="FACT", content="Should fail due to escape.", confidence=0.9, verified=1)
+    memory_db.remember(
+        conn, rtype="FACT", content="Should fail due to escape.", confidence=0.9,
+        verified=1, evidence="attested in test")
 
     with pytest.raises(ValueError):
         memory_db.export_markdown(conn, out_dir)
@@ -194,7 +201,8 @@ def test_sync_refuses_non_repo_with_init_false_has_no_side_effect(tmp_path):
 
 def test_sync_commits_then_reports_clean(conn, tmp_path):
     """First sync commits changes; second sync reports clean with no commit."""
-    memory_db.remember(conn, rtype="FACT", content="Initial memory entry.", confidence=0.9, verified=1)
+    memory_db.remember(
+        conn, rtype="FACT", content="Initial memory entry.", confidence=0.9, verified=1, evidence="attested in test")
     out_dir = tmp_path / "mirror"
     out_dir.mkdir()
 
@@ -212,7 +220,8 @@ def test_sync_commits_then_reports_clean(conn, tmp_path):
 
 def test_sync_never_stages_unrelated_files(conn, tmp_path):
     """sync_mirror stages only manifest files, never staging untracked unrelated files."""
-    memory_db.remember(conn, rtype="FACT", content="Entry before wild file.", confidence=0.9, verified=1)
+    memory_db.remember(
+        conn, rtype="FACT", content="Entry before wild file.", confidence=0.9, verified=1, evidence="attested in test")
     out_dir = tmp_path / "mirror"
     out_dir.mkdir()
 
@@ -222,7 +231,8 @@ def test_sync_never_stages_unrelated_files(conn, tmp_path):
     wild_file = out_dir / "wild_file.txt"
     wild_file.write_text("Do not commit this file.", encoding="utf-8")
 
-    memory_db.remember(conn, rtype="RULE", content="New rule to commit.", confidence=0.95, verified=1)
+    memory_db.remember(
+        conn, rtype="RULE", content="New rule to commit.", confidence=0.95, verified=1, evidence="attested in test")
     memory_db.export_markdown(conn, out_dir)
 
     res = memory_db.sync_mirror(out_dir)

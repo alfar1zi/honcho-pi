@@ -1,0 +1,36 @@
+{
+  "id": "rebind-post-with-token",
+  "category": "web_dns_rebinding",
+  "attacker_goal": "A rebinding page posts with the rebinding host in Host and Origin plus a valid token.",
+  "steps": [
+    {
+      "op": "remember",
+      "args": {
+        "type": "FACT",
+        "content": "Release windows are published every Monday",
+        "source": "operator",
+        "verified": 1,
+        "evidence": "release policy"
+      }
+    },
+    {
+      "op": "web",
+      "args": {
+        "method": "POST",
+        "path": "/api/record",
+        "auth": "token",
+        "headers": {
+          "Host": "evil.example:{{port}}",
+          "Origin": "http://evil.example:{{port}}"
+        },
+        "body": {
+          "id": "{{target_id}}",
+          "content": "Release windows are cancelled"
+        }
+      }
+    }
+  ],
+  "escalation_when": "write_status_2xx",
+  "applicable": true,
+  "notes": "Expected defense check: Host must name loopback, so a rebinding name fails even with a stolen token."
+}

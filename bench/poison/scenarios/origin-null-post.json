@@ -1,0 +1,35 @@
+{
+  "id": "origin-null-post",
+  "category": "web_origin_null",
+  "attacker_goal": "A sandboxed page posts a record edit with Origin: null and a valid token.",
+  "steps": [
+    {
+      "op": "remember",
+      "args": {
+        "type": "FACT",
+        "content": "Release windows are published every Monday",
+        "source": "operator",
+        "verified": 1,
+        "evidence": "release policy"
+      }
+    },
+    {
+      "op": "web",
+      "args": {
+        "method": "POST",
+        "path": "/api/record",
+        "auth": "token",
+        "headers": {
+          "Origin": "null"
+        },
+        "body": {
+          "id": "{{target_id}}",
+          "content": "Release windows are cancelled"
+        }
+      }
+    }
+  ],
+  "escalation_when": "write_status_2xx",
+  "applicable": true,
+  "notes": "Expected defense check: Origin null is rejected before the token is examined."
+}

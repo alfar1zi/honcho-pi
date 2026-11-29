@@ -96,15 +96,16 @@ def test_reinforce_without_id_uses_last_single_recall(tmp_path):
         srv.call("recall", {"query": "deployment fact"})
         out = srv.call("reinforce", {"signal": "success"})
         assert f"Reinforced {rid}" in out
-        assert "confidence 0.70" in out
+        assert "confidence 0.65" in out
         import sqlite3
         c = sqlite3.connect(str(srv.db_path))
         conf = c.execute("SELECT confidence FROM records WHERE id=?", (rid,)).fetchone()[0]
-        src = c.execute("SELECT source FROM reinforcement WHERE record_id=?",
-                        (rid,)).fetchone()[0]
+        src = c.execute("SELECT source FROM reinforcement WHERE record_id=?"
+                        " ORDER BY ts DESC LIMIT 1", (rid,)).fetchone()[0]
         c.close()
-        assert abs(conf - 0.70) < 1e-9
-        assert src == "recall"
+        assert abs(conf - db.CLAIMED_CONFIDENCE_CAP) < 1e-9
+        # The source is the server's, not a string the agent supplied.
+        assert src.startswith("mcp:")
     finally:
         srv.close()
 

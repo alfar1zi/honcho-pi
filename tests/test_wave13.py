@@ -20,13 +20,13 @@ def test_schema_v15_columns(conn):
     assert {"decay_tau", "valid_from", "valid_until",
             "anchor_path", "anchor_sha", "stale"} <= cols
     v = conn.execute("SELECT version FROM schema_version").fetchone()[0]
-    assert v == 18
+    assert v == 19
 
 
 def test_digest_budget_and_stability(conn):
     for i in range(30):
         db.remember(conn, "RULE", f"rule number {i} about workflow discipline",
-                    verified=1, source="s")
+                    verified=1, evidence="attested in test", source="s")
     d1 = db.digest(conn, budget=500)
     d2 = db.digest(conn, budget=500)
     assert d1["text"] == d2["text"], "digest must be deterministic for prefix caches"
@@ -37,7 +37,7 @@ def test_digest_budget_and_stability(conn):
 
 def test_digest_prefers_verified_rules(conn):
     db.remember(conn, "FACT", "hot fact", confidence=0.95, source="s")
-    db.remember(conn, "RULE", "verified rule wins", verified=1, confidence=0.6, source="s")
+    db.remember(conn, "RULE", "verified rule wins", verified=1, evidence="attested in test", confidence=0.6, source="s")
     d = db.digest(conn, budget=200)
     assert "verified rule wins" in d["text"]
 
@@ -280,7 +280,7 @@ def test_export_skill_rejects_wrong_type(conn, tmp_path):
 
 def test_pack_roundtrip_and_merge(conn, tmp_path):
     db.remember(conn, "FACT", "pack lesson alpha", confidence=0.6, source="s")
-    db.remember(conn, "RULE", "pack rule beta", verified=1, confidence=0.9, source="s")
+    db.remember(conn, "RULE", "pack rule beta", verified=1, evidence="attested in test", confidence=0.9, source="s")
     pack = tmp_path / "team.pack"
     info = db.export_pack(conn, pack)
     assert info["records"] == 2

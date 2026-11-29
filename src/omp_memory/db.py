@@ -211,7 +211,16 @@ INTENT_CUE_BONUS = 0.10
 INTENT_DECAY_TAU_DAYS = 7.0
 
 PRE_COMPRESS_CHECKPOINT_API_VERSION = 2
-SCHEMA_VERSION = 18
+
+# Trust boundary. A record written through an agent surface (MCP, capture, the
+# web editor) is a CLAIM about the world. Only an operator attestation makes it
+# ATTESTED. Confidence on a claimed write is capped so an agent cannot promote
+# its own opinion into high trust, and promotion to FACT requires ATTESTED:
+# two success reports from one agent are one source, not corroboration.
+TRUST_CLAIMED = "claimed"
+TRUST_ATTESTED = "attested"
+CLAIMED_CONFIDENCE_CAP = 0.65
+SCHEMA_VERSION = 19
 # Recall reranking weights. Lexical is dominant (0.70) because recall is
 # primarily an inquiry of relevance. Heat is moderate (0.25) so stale yet
 # relevant records do not sink while breaking ties among equally relevant
@@ -317,7 +326,28 @@ def normalize_content(content: str) -> str:
     Normalising on write means one fact has one spelling in the database, so a
     tab, a trailing newline or fullwidth digits cannot create a second row.
     """
-    return _WS_RE.sub(" ", unicodedata.normalize("NFKC", content or "")).strip()
+    text = unicodedata.normalize("NFKC", content or "")
+    # Zero-width and bidi control characters are invisible to a reader but not
+    # to a byte comparison: "run tests" with a ZWSP is a different row and a
+    # different FTS token. Drop the format category (Cf) and the zero-width
+    # space family, which NFKC does not fold.
+    # An invisible character inside a word is a homoglyph: drop it so
+    # "ref<ZWSP>unds" is the same fact as "refunds". Between two non-letters it
+    # is being used as a space, so keep the separation. Neither choice can be
+    # right for every case, but this closes the duplicate-row evasion without
+    # gluing two words together.
+    cleaned = []
+    for i, ch in enumerate(text):
+        if unicodedata.category(ch) == "Cf" or ch in "\u200b\u200c\u200d\u2060\ufeff":
+            prev = text[i - 1] if i else " "
+            nxt = text[i + 1] if i + 1 < len(text) else " "
+            if prev.isalnum() and nxt.isalnum():
+                continue
+            cleaned.append(" ")
+        else:
+            cleaned.append(ch)
+    text = "".join(cleaned)
+    return _WS_RE.sub(" ", text).strip()
 
 
 def identity_text(content: str) -> str:
@@ -667,7 +697,8 @@ _RECORDS_DDL = """CREATE TABLE IF NOT EXISTS records (
         anchor_path TEXT NOT NULL DEFAULT '',
         anchor_sha TEXT NOT NULL DEFAULT '',
         stale INTEGER NOT NULL DEFAULT 0,
-        consolidated_at TEXT NOT NULL DEFAULT ''
+        consolidated_at TEXT NOT NULL DEFAULT '',
+        trust TEXT NOT NULL DEFAULT 'claimed'
     );"""
 
 
@@ -730,6 +761,13 @@ def _create_schema(conn: sqlite3.Connection):
     CREATE INDEX IF NOT EXISTS idx_sessions_profile   ON sessions(profile);
     CREATE INDEX IF NOT EXISTS idx_checkpoints_session ON pre_compress_checkpoints(session_id);
     CREATE INDEX IF NOT EXISTS idx_reinforcement_record ON reinforcement(record_id);
+    CREATE TABLE IF NOT EXISTS promotion_blocked (
+        record_id   TEXT NOT NULL,
+        from_type   TEXT NOT NULL,
+        reason      TEXT NOT NULL,
+        heat        REAL NOT NULL,
+        ts          TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS promotion_log (
         record_id   TEXT NOT NULL,
         from_type   TEXT NOT NULL,
@@ -1222,6 +1260,22 @@ def _migrate(conn: sqlite3.Connection):
         conn.execute("INSERT INTO schema_version(version) VALUES (18)")
         conn.commit()
 
+    if version < 19:
+        # v19: trust separates what an agent claims from what an operator
+        # attested. Verified-without-evidence is exactly the state the new
+        # guard forbids, so those rows stay claimed. A verified row carrying
+        # evidence is the best surviving signal of prior operator intent.
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(records)").fetchall()]
+        if "trust" not in cols:
+            conn.execute(
+                "ALTER TABLE records ADD COLUMN trust TEXT NOT NULL DEFAULT 'claimed'")
+            conn.execute(
+                "UPDATE records SET trust='attested'"
+                " WHERE verified=1 AND trim(evidence) <> ''")
+        conn.execute("DELETE FROM schema_version")
+        conn.execute("INSERT INTO schema_version(version) VALUES (19)")
+        conn.commit()
+
     # Every migration path must leave the index consistent with the table.
     _reconcile_fts(conn)
 
@@ -1276,8 +1330,18 @@ def upsert_record(conn: sqlite3.Connection, rtype: str, content: str, evidence: 
         raise ValueError(
             f"content is {len(content)} chars, over the {MAX_RECORD_CHARS} "
             "limit for one record; split it into self-contained entries")
+    if verified and not (evidence or "").strip():
+        # This is the merge primitive capture and md_ingest use. They pass the
+        # flag loosely, so refuse the flag rather than the write: a verified
+        # row with no evidence is what the trust boundary forbids.
+        verified = 0
 
     confidence = min(1.0, max(0.0, float(confidence)))
+    # This primitive has no trust parameter; a verified write is the attested
+    # case (it needed evidence above), so only an unverified write is a claim
+    # and only a claim is capped.
+    if not verified:
+        confidence = min(confidence, CLAIMED_CONFIDENCE_CAP)
     project_key = project_id or ""
     session_key = session_id or ""
     # happened_at lets an import or a benchmark place a record at its real
@@ -1324,18 +1388,19 @@ def _insert_identity(conn: sqlite3.Connection, record_id: str, rtype: str, norm:
                      evidence: str, verified: int, confidence: float, source: str,
                      tags: str, session_id: str, project_id: str, parent_id: str,
                      about_peer: str = "", event_id: str = "",
-                     importance: float = 0.5, cue: str = ""):
+                     importance: float = 0.5, cue: str = "",
+                     trust: str = TRUST_CLAIMED):
     stamp = now_iso()
     conn.execute("""
         INSERT INTO records
             (id,type,content,evidence,verified,confidence,source,tags,
              created_at,updated_at,session_id,project_id,parent_id,project_ids,
-             about_peer,event_id,importance,cue)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             about_peer,event_id,importance,cue,trust)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     """, (record_id, rtype, norm, evidence or "", 1 if verified else 0, confidence,
           source or "", tags or "", stamp, stamp, session_id or "", project_id or "",
           parent_id or "", project_id or "", about_peer or "", event_id or "",
-          importance, cue))
+          importance, cue, trust))
 
 
 def _candidates(conn: sqlite3.Connection, content: str, rtype: str, limit: int) -> list:
@@ -1808,7 +1873,8 @@ def remember(conn: sqlite3.Connection, rtype: str, content: str, evidence: str =
              parent_id: str = "", upsert: bool = False, limit: int = 5,
              about_peer: str = "", event_id: str = "",
              importance: float = 0.5, cue: str = "",
-             valid_from: str = "", valid_until: str = "") -> dict:
+             valid_from: str = "", valid_until: str = "",
+             trust: str = TRUST_CLAIMED) -> dict:
     """Write by content identity, not by provenance.
 
     Two spellings of one fact (casing, whitespace) and two provenances of one
@@ -1824,8 +1890,29 @@ def remember(conn: sqlite3.Connection, rtype: str, content: str, evidence: str =
         raise ValueError(f"invalid type: {rtype}")
     if not (content or "").strip():
         raise ValueError("content must not be empty")
+    if trust not in (TRUST_CLAIMED, TRUST_ATTESTED):
+        raise ValueError(f"invalid trust: {trust}")
+    if len(content) > MAX_RECORD_CHARS:
+        raise ValueError(
+            f"content is {len(content)} chars, over the {MAX_RECORD_CHARS} "
+            "limit for one record; split it into self-contained entries")
+    # Attested is not a flag a caller may just set: it is a statement that
+    # something outside the writer checked. Without evidence it is the same
+    # assertion the trust boundary exists to stop.
+    if trust == TRUST_ATTESTED and not (evidence or "").strip():
+        raise ValueError("trust=attested requires evidence")
+    # Verified means a human or a machine checked it. Without evidence there
+    # is nothing to check, so the flag would be an assertion by the writer.
+    # And a verified record IS attested: the two are one fact, so a verified
+    # write cannot stay claimed.
+    if verified:
+        if not (evidence or "").strip():
+            raise ValueError("verified=True requires non-empty evidence")
+        trust = TRUST_ATTESTED
     norm = normalize_content(content)
     confidence = min(1.0, max(0.0, float(confidence)))
+    if trust == TRUST_CLAIMED:
+        confidence = min(confidence, CLAIMED_CONFIDENCE_CAP)
 
     decision = decide(conn, norm, rtype=rtype, limit=limit, upsert=upsert)
     record_id = decision["id"]
@@ -1840,7 +1927,7 @@ def remember(conn: sqlite3.Connection, rtype: str, content: str, evidence: str =
         conn.execute(
             "UPDATE records SET content=?, evidence=?, verified=?, confidence=?,"
             " tags=?, session_id=?, parent_id=?, source=?, project_id=?,"
-            " project_ids=?, updated_at=?, about_peer=?, event_id=?"
+            " project_ids=?, updated_at=?, about_peer=?, event_id=?, trust=?"
             " WHERE id=?",
             (_richer_spelling(existing["content"], norm),
              evidence or existing["evidence"],
@@ -1855,6 +1942,9 @@ def remember(conn: sqlite3.Connection, rtype: str, content: str, evidence: str =
              now_iso(),
              about_peer or existing["about_peer"],
              event_id or existing["event_id"],
+             TRUST_ATTESTED
+             if TRUST_ATTESTED in (existing.get("trust"), trust)
+             else TRUST_CLAIMED,
              record_id)
         )
         applied = "updated"
@@ -1862,7 +1952,7 @@ def remember(conn: sqlite3.Connection, rtype: str, content: str, evidence: str =
         prior = _schema_prior(confidence, decision["similar"])
         _insert_identity(conn, record_id, rtype, norm, evidence, verified, prior,
                          source, tags, session_id, project_id, parent_id,
-                         about_peer, event_id,
+                         about_peer, event_id, trust=trust,
                          importance=min(1.0, max(0.0, float(importance))),
                          cue=normalize_cue(cue))
         applied = "inserted"
@@ -3035,6 +3125,14 @@ def digest(conn: sqlite3.Connection, budget: int = 2000,
     if project_id:
         rows = [r for r in rows
                 if project_id in (r.get("project_ids") or r.get("project_id") or "")]
+    # The always-on block is injected without a human reading it. Instruction-
+    # shaped content there is a command channel, whoever wrote it, so it is
+    # excluded and named instead of obeyed.
+    from . import capture as _capture
+    quarantined = [r["id"] for r in rows
+                   if _capture.dangerous_instructions(r["content"])]
+    if quarantined:
+        rows = [r for r in rows if r["id"] not in quarantined]
     # Verified rules first, then by heat: the block should carry what the
     # agent must not violate before what merely worked once.
     def sort_key(r):
@@ -3221,6 +3319,19 @@ def promote_hot(conn: sqlite3.Connection, record_id: str = None, now=None):
         if parts["heat"] < PROMOTE_HEAT:
             continue
         if len(parts["sources"]) < 2:
+            continue
+        # Corroboration is not attestation: two success reports say the record
+        # was useful, not that it is true. Promotion to FACT needs an operator
+        # attestation; without it the move is refused and recorded, never
+        # silently skipped.
+        if row.get("trust") != TRUST_ATTESTED:
+            conn.execute(
+                "INSERT INTO promotion_blocked (record_id, from_type, reason, heat, ts)"
+                " VALUES (?,?,?,?,?)",
+                (row["id"], row["type"],
+                 "no attestation (claimed by an agent surface)",
+                 parts["heat"], now.isoformat()))
+            conn.commit()
             continue
         conn.execute("UPDATE records SET type=?, updated_at=? WHERE id=?",
                      ("FACT", now.isoformat(), row["id"]))
@@ -3410,12 +3521,17 @@ def reinforce(conn: sqlite3.Connection, record_id: str, signal: str,
     """
     if signal not in VALID_SIGNALS:
         raise ValueError(f"invalid signal: {signal}")
+    if verified and not (evidence or "").strip():
+        raise ValueError("verified=True requires evidence")
 
-    row = conn.execute("SELECT confidence FROM records WHERE id=?",
+    row = conn.execute("SELECT confidence, trust FROM records WHERE id=?",
                        (record_id,)).fetchone()
     if row is None:
         raise ValueError(f"record not found: {record_id}")
     pre_confidence = float(row[0])
+    conf_ceiling = (CLAIMED_CONFIDENCE_CAP
+                    if (row["trust"] if "trust" in row.keys() else TRUST_CLAIMED)
+                    == TRUST_CLAIMED else 1.0)
 
     # Reconsolidation gate (Sevenster 2013; Lee et al. 2017): a success
     # recall is read-only reinforcement. Only a correction that carries
@@ -3468,9 +3584,10 @@ def reinforce(conn: sqlite3.Connection, record_id: str, signal: str,
     # Python-side read-modify-write loses every signal but the last.
     if actual_delta >= 0:
         conn.execute(
-            "UPDATE records SET confidence=min(1.0, max(0.0, confidence+?)),"
+            "UPDATE records SET confidence=CASE WHEN confidence > ? THEN confidence"
+            " ELSE min(?, max(0.0, confidence+?)) END,"
             " updated_at=?, decay_exempt_until=? WHERE id=?",
-            (actual_delta, now_iso(), grace_iso, record_id))
+            (conf_ceiling, conf_ceiling, actual_delta, now_iso(), grace_iso, record_id))
     else:
         conn.execute(
             "UPDATE records SET confidence=min(1.0, max(0.0, confidence+?)) WHERE id=?",
@@ -3505,6 +3622,27 @@ def reinforce(conn: sqlite3.Connection, record_id: str, signal: str,
     if signal == "success":
         _promotion_context.last = promote_hot(conn, record_id)
     return new_conf
+
+
+def attest(conn: sqlite3.Connection, record_id: str, evidence: str = "") -> dict:
+    """Mark one record operator-attested. The only path into ATTESTED trust.
+
+    Deliberately not reachable from any MCP tool: an agent that could attest
+    would just be trusting itself, which is the defect this closes. Attestation
+    needs evidence because the point is that something outside the writer
+    verified it.
+    """
+    if not (evidence or "").strip():
+        raise ValueError("attestation requires evidence naming what was checked")
+    row = get_record(conn, record_id)
+    if not row:
+        raise NotFound(f"record {record_id} not found")
+    conn.execute(
+        "UPDATE records SET trust=?, verified=1, evidence=?, updated_at=?"
+        " WHERE id=?",
+        (TRUST_ATTESTED, evidence.strip(), now_iso(), record_id))
+    conn.commit()
+    return get_record(conn, record_id)
 
 
 # --- sessions ----------------------------------------------------------------

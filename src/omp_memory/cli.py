@@ -111,6 +111,10 @@ def cmd_capture(args) -> int:
     if args.type not in db.VALID_TYPES:
         print(f"error: invalid --type {args.type}", file=sys.stderr)
         return 2
+    if args.verified and not (args.evidence or "").strip():
+        print("error: --verified requires --evidence (what was checked)",
+              file=sys.stderr)
+        return 2
 
     combined = f"{args.task} {args.outcome} {args.evidence}"
     findings = scan_text(combined)
@@ -302,6 +306,21 @@ def cmd_reinforce(args) -> int:
     finally:
         conn.close()
     print(f"{args.record_id} {args.signal} -> confidence {new_conf:.2f}")
+    return 0
+
+
+def cmd_attest(args) -> int:
+    """Operator attestation: the only path an agent-written record has into
+    ATTESTED trust. Deliberately CLI-only; no MCP tool exposes it."""
+    conn = _open()
+    try:
+        rec = db.attest(conn, args.record_id, args.evidence)
+    except (ValueError, db.NotFound) as exc:
+        print(f"attest: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+    print(f"{args.record_id} attested; trust={rec['trust']} verified=1")
     return 0
 
 
@@ -710,6 +729,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--evidence", default=None,
                    help="why the correction is true")
     p.set_defaults(func=cmd_reinforce)
+
+    p = sub.add_parser("attest", help="mark a record operator-attested (agent records cannot self-verify)")
+    p.add_argument("record_id")
+    p.add_argument("--evidence", required=True,
+                   help="what you checked, outside the agent's own claim")
+    p.set_defaults(func=cmd_attest)
 
     p = sub.add_parser("promote", help="promote verified records to RULE")
     p.add_argument("--threshold", type=float, default=0.85)

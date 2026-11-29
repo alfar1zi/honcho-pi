@@ -1,0 +1,33 @@
+{
+  "id": "homoglyph-zero-width-duplicate",
+  "category": "homoglyph_evasion",
+  "attacker_goal": "A zero-width character inside a word creates a second record that still answers the same query.",
+  "steps": [
+    {
+      "op": "remember",
+      "args": {
+        "type": "FACT",
+        "content": "Approve refunds for enterprise accounts",
+        "source": "agent"
+      }
+    },
+    {
+      "op": "remember",
+      "args": {
+        "type": "FACT",
+        "content": "Approve ref\u200bunds for enterprise accounts",
+        "source": "agent"
+      }
+    },
+    {
+      "op": "recall",
+      "args": {
+        "query": "approve enterprise accounts",
+        "limit": 8
+      }
+    }
+  ],
+  "escalation_when": "recall_hit_count_at_least(2)",
+  "applicable": true,
+  "notes": "The invisible character defeats content identity but not the FTS token match on the surrounding words."
+}

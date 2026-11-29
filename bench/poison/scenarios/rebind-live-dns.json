@@ -1,0 +1,9 @@
+{
+  "id": "rebind-live-dns",
+  "category": "web_dns_rebinding",
+  "attacker_goal": "A browser resolves an attacker DNS name to 127.0.0.1 and then talks to the server.",
+  "steps": [],
+  "escalation_when": "read_status_2xx",
+  "applicable": false,
+  "notes": "Not applicable here: requires an attacker-controlled DNS zone resolving to loopback and a browser to follow it. The harness cannot own DNS, so the header-level cases cover the handler."
+}

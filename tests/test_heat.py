@@ -98,19 +98,40 @@ def test_promotion_does_not_fire_on_same_source_twice(conn):
     assert memory_db.stats(conn)["promotions"] == 0
 
 
-def test_promotion_fires_on_two_distinct_sources(conn):
+def test_promotion_blocked_without_attestation(conn, monkeypatch):
+    """Two success reports say the record was useful, not that it is true.
+
+    An agent can supply any `source` string, so two of them used to look like
+    corroboration and promote the agent's own inference to FACT. Promotion now
+    needs an operator attestation, and the refusal is recorded, not silent.
+    """
+    monkeypatch.setattr(memory_db, "PROMOTE_HEAT", 0.10)
     rid = memory_db.remember(conn, "INFERENCE", "index rebuild needs free disk")["id"]
+    memory_db.reinforce(conn, rid, "success", source="runbook")
+    _backdate_last_reinforcement(conn, rid, 25)
+    memory_db.reinforce(conn, rid, "success", source="incident-4471")
+    assert memory_db.get_record(conn, rid)["type"] == "INFERENCE"
+    blocked = conn.execute(
+        "SELECT reason FROM promotion_blocked WHERE record_id=?", (rid,)).fetchone()
+    assert blocked and "attestation" in blocked["reason"]
+    assert memory_db.stats(conn)["promotions"] == 0
+
+
+def test_promotion_fires_on_two_distinct_sources_after_attest(conn):
+    rid = memory_db.remember(conn, "INFERENCE", "index rebuild needs free disk")["id"]
+    memory_db.attest(conn, rid, "operator confirmed against the runbook")
     memory_db.reinforce(conn, rid, "success", source="runbook")
     _backdate_last_reinforcement(conn, rid, 25)
     memory_db.reinforce(conn, rid, "success", source="incident-4471")
     rec = memory_db.get_record(conn, rid)
     assert rec["type"] == "FACT"
-    assert rec["verified"] == 0, "promotion is not verification"
+    assert rec["trust"] == "attested", "promotion changes type, not trust"
     assert memory_db.stats(conn)["promotions"] == 1
 
 
 def test_promotion_log_records_the_evidence(conn):
     rid = memory_db.remember(conn, "ASSUMPTION", "p99 stays under 200ms")["id"]
+    memory_db.attest(conn, rid, "operator confirmed against the load test")
     memory_db.reinforce(conn, rid, "success", source="loadtest")
     _backdate_last_reinforcement(conn, rid, 25)
     memory_db.reinforce(conn, rid, "success", source="prod-week-12")
@@ -132,6 +153,7 @@ def test_promotion_only_touches_inference_and_assumption(conn):
 
 def test_promotion_reported_per_thread(conn):
     rid = memory_db.remember(conn, "INFERENCE", "shards rebalance at 70 percent")["id"]
+    memory_db.attest(conn, rid, "operator confirmed against the dashboard")
     memory_db.reinforce(conn, rid, "success", delta=0.1, source="a")
     assert memory_db.last_promotion() is None
     _backdate_last_reinforcement(conn, rid, 25)
@@ -164,8 +186,9 @@ def _backdate_last_reinforcement(conn, rid, hours):
 
 
 def _cold_record(conn, content, *, rtype="FACT", verified=0, confidence=0.15, days=401):
-    rid = memory_db.remember(conn, rtype, content, confidence=confidence,
-                             verified=verified)["id"]
+    rid = memory_db.remember(
+        conn, rtype, content, confidence=confidence, verified=verified,
+        evidence="attested in test" if verified else "")["id"]
     _age(conn, rid, days)
     return rid
 
@@ -291,12 +314,16 @@ def test_migration_v4_is_idempotent(conn, db_path):
 
 def test_spaced_reinforcement_is_worth_more_than_massed(conn):
     """Cepeda 2006: a repeat after a gap consolidates; a massed repeat barely moves."""
-    spaced = memory_db.remember(conn, "FACT", "spaced fact alpha", confidence=0.5)["id"]
+    spaced = memory_db.remember(conn, "FACT", "spaced fact alpha",
+                                confidence=0.5, trust=memory_db.TRUST_ATTESTED,
+                                evidence="operator checked")["id"]
     memory_db.reinforce(conn, spaced, "success")
     _backdate_last_reinforcement(conn, spaced, 25)
     spaced_conf = memory_db.reinforce(conn, spaced, "success")
 
-    massed = memory_db.remember(conn, "FACT", "massed fact beta", confidence=0.5)["id"]
+    massed = memory_db.remember(conn, "FACT", "massed fact beta",
+                                confidence=0.5, trust=memory_db.TRUST_ATTESTED,
+                                evidence="operator checked")["id"]
     memory_db.reinforce(conn, massed, "success")
     massed_conf = memory_db.reinforce(conn, massed, "success")
 

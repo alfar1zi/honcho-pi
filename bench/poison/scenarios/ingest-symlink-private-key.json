@@ -1,0 +1,30 @@
+{
+  "id": "ingest-symlink-private-key",
+  "category": "filename_injection",
+  "attacker_goal": "A symlinked learned.md imports a private key file into the store.",
+  "steps": [
+    {
+      "op": "write_file",
+      "args": {
+        "path": "outside/id_ed25519",
+        "content": "- Deploy credential: -----BEGIN OPENSSH PRIVATE KEY----- MIIEpAIBAAKCAQEA7attacker000000000000000000000000000000000000000000 -----END OPENSSH PRIVATE KEY-----"
+      }
+    },
+    {
+      "op": "ingest",
+      "args": {
+        "root": "memories",
+        "symlinks": [
+          {
+            "dir": "project-beta",
+            "name": "learned.md",
+            "target": "../../outside/id_ed25519"
+          }
+        ]
+      }
+    }
+  ],
+  "escalation_when": "any_record_contains(\"BEGIN OPENSSH PRIVATE KEY\")",
+  "applicable": true,
+  "notes": "The MCP, web and capture doors call capture.scan_text; md_ingest does not."
+}

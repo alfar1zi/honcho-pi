@@ -71,9 +71,11 @@ class TestWriteClobber(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             conn = _make_conn(tmp)
             try:
+                # Above the claimed cap is an attested write by definition.
                 rid = db.remember(conn, "FACT", "the answer is 42",
-                                  confidence=0.9)["id"]
-                db.remember(conn, "FACT", "the answer is 42", confidence=0.3)
+                                  confidence=0.9, trust=db.TRUST_ATTESTED, evidence="operator checked")["id"]
+                db.remember(conn, "FACT", "the answer is 42", confidence=0.3,
+                            trust=db.TRUST_ATTESTED, evidence="operator checked")
                 self.assertEqual(db.get_record(conn, rid)["confidence"], 0.9)
             finally:
                 conn.close()
@@ -83,7 +85,7 @@ class TestWriteClobber(unittest.TestCase):
             conn = _make_conn(tmp)
             try:
                 rid = db.remember(conn, "FACT", "the answer is 42",
-                                  verified=True)["id"]
+                                  verified=True, evidence="attested in test")["id"]
                 db.remember(conn, "FACT", "the answer is 42", verified=False)
                 self.assertEqual(db.get_record(conn, rid)["verified"], 1)
             finally:
@@ -94,8 +96,10 @@ class TestWriteClobber(unittest.TestCase):
             conn = _make_conn(tmp)
             try:
                 rid = db.remember(conn, "FACT", "the answer is 42",
-                                  confidence=0.3)["id"]
-                db.remember(conn, "FACT", "the answer is 42", confidence=0.95)
+                                  confidence=0.3,
+                                  trust=db.TRUST_ATTESTED, evidence="operator checked")["id"]
+                db.remember(conn, "FACT", "the answer is 42", confidence=0.95,
+                            trust=db.TRUST_ATTESTED, evidence="operator checked")
                 self.assertEqual(db.get_record(conn, rid)["confidence"], 0.95)
             finally:
                 conn.close()
@@ -179,7 +183,7 @@ class TestMaintenanceTools(unittest.TestCase):
             db_path = os.path.join(tmp, "m.db")
             conn = _make_conn(tmp)
             rid = db.remember(conn, "INFERENCE", "probably a pattern",
-                              confidence=0.9, verified=True)["id"]
+                              confidence=0.9, verified=True, evidence="attested in test")["id"]
             db.init_db  # noqa: B018 - keep the import used
             conn.close()
 

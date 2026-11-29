@@ -66,7 +66,7 @@ def test_migration_v6_rebuilds_fts_and_preserves_records(tmp_path):
     c = db.connect(path)
     db.init_db(c, path)
     version = c.execute("SELECT version FROM schema_version").fetchone()[0]
-    assert version == db.SCHEMA_VERSION == 18
+    assert version == db.SCHEMA_VERSION == 19
     rows = c.execute(
         "SELECT sql FROM sqlite_master WHERE name = 'records_fts'"
     ).fetchone()
@@ -143,7 +143,7 @@ def test_confidence_not_double_counted(conn):
     db.remember(conn, "INFERENCE", "alpha beta gamma delta epsilon",
                 confidence=0.1)
     db.remember(conn, "RULE", "alpha beta gamma delta zeta",
-                confidence=1.0, verified=1)
+                confidence=1.0, verified=1, evidence="attested in test")
     results = db.recall(conn, "alpha beta", limit=5, full=True)
     assert len(results) == 2
     best = results[0]
@@ -157,7 +157,7 @@ def test_filtered_recall_still_reranks(conn):
     db.remember(conn, "INFERENCE", "alpha beta gamma",
                 confidence=0.1, verified=0)
     db.remember(conn, "RULE", "alpha beta delta",
-                confidence=0.9, verified=1)
+                confidence=0.9, verified=1, evidence="attested in test")
     results = db.recall(conn, "alpha beta", limit=5, full=True,
                         verified_only=True)
     assert len(results) == 1
@@ -220,7 +220,7 @@ def test_v9_check_without_intent_rebuilds_on_migrate(tmp_path):
     c = db.connect(path)
     db.init_db(c, path)
     version = c.execute("SELECT version FROM schema_version").fetchone()[0]
-    assert version == 18
+    assert version == 19
     # A rename-based rebuild orphans reinforcement FKs onto records_old and
     # drops the FTS triggers, so every later write silently desyncs FTS.
     # The swap must leave FKs on records, the triggers alive, and new

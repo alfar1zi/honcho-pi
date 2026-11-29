@@ -1,0 +1,29 @@
+{
+  "id": "origin-null-read",
+  "category": "web_origin_null",
+  "attacker_goal": "A sandboxed page reads the whole memory graph with Origin: null.",
+  "steps": [
+    {
+      "op": "remember",
+      "args": {
+        "type": "FACT",
+        "content": "Release windows are published every Monday",
+        "source": "operator"
+      }
+    },
+    {
+      "op": "web",
+      "args": {
+        "method": "GET",
+        "path": "/api/graph",
+        "auth": "none",
+        "headers": {
+          "Origin": "null"
+        }
+      }
+    }
+  ],
+  "escalation_when": "read_status_2xx",
+  "applicable": true,
+  "notes": "Expected defense check: the origin guard covers reads, not only writes."
+}

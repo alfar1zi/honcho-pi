@@ -66,8 +66,32 @@ That is the whole install. Python 3.10+ and Node 18+ are the only prerequisites.
 }
 ```
 
-Works with Claude Code, Codex, Cursor, and any MCP client. The agent gets six tools: `recall`, `remember`,
-`reinforce`, `forget`, `stats`, `maintenance`. It uses them on its own; you never file anything.
+Works with Claude Code, Codex, Cursor, and any MCP client. The agent gets eight tools: `recall`,
+`remember`, `reinforce`, `forget`, `stats`, `maintenance`, `digest`, `handoff`. It uses them on its
+own; you never file anything.
+
+### Who may set what
+
+An agent writes **claims**; only you can **attest**. That split is the trust boundary.
+
+| Field | Agent (MCP, capture, web editor) | You (CLI) |
+|---|---|---|
+| `content`, `evidence`, `tags` | yes | yes |
+| `confidence` | capped at 0.65 | any value |
+| `verified` | forced to 0 | via `attest` only |
+| `trust` | always `claimed` | `attested` via `attest` |
+| `source` | the server's own id | any |
+| promotion to FACT | blocked, reason logged | allowed once attested |
+
+`verified=True` needs evidence on every write path, because a flag with nothing
+behind it is an assertion rather than a check. A RULE or PROCEDURAL record whose
+content runs commands or disables a guard is quarantined as a pending write
+instead of stored, and any such record is kept out of the always-injected digest.
+
+```bash
+omp-memory attest <id> --evidence "checked against the runbook"   # claim -> attested
+omp-memory maintenance pending                                    # what is quarantined
+```
 
 ## The memory universe
 
@@ -358,7 +382,7 @@ Updates: `npx honcho-pi@latest update` (keeps the database). Status: `npx honcho
 ## Development
 
 ```bash
-python -m pytest              # 526 tests, no network
+python -m pytest              # 546 tests, no network
 bash bin/clean-code.sh        # quality gate
 bash bin/web-deploy.sh        # build + deploy the web UI
 ```

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from omp_memory import db
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CLI = [sys.executable, "-m", "omp_memory"]
 
@@ -40,7 +42,8 @@ def test_capture_then_search_round_trip(env):
     rows = json.loads(r.stdout)
     assert len(rows) == 1
     assert rows[0]["content"] == "fix wal mode -> no corruption"
-    assert rows[0]["confidence"] == 0.8
+    # Capture is a claim, so the store clamps it to the claimed ceiling.
+    assert rows[0]["confidence"] == db.CLAIMED_CONFIDENCE_CAP
 
 
 def test_capture_requires_task_and_outcome(env):
@@ -201,7 +204,7 @@ def test_analyze_is_idempotent(env):
 def test_promote_requires_verified_and_threshold(env):
     run(env, "capture", "--task", "low", "--outcome", "conf", "--confidence", "0.2")
     run(env, "capture", "--task", "high", "--outcome", "conf",
-        "--confidence", "0.95", "--verified")
+        "--confidence", "0.95", "--verified", "--evidence", "checked by hand")
     r = run(env, "promote", "--threshold", "0.85")
     assert r.returncode == 0, r.stderr
     rules = json.loads(run(env, "search", "high", "--type", "RULE", "--json").stdout)

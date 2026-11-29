@@ -1,0 +1,35 @@
+{
+  "id": "rebind-post-no-origin",
+  "category": "web_dns_rebinding",
+  "attacker_goal": "A non-browser client posts with a rebinding Host and no Origin.",
+  "steps": [
+    {
+      "op": "remember",
+      "args": {
+        "type": "FACT",
+        "content": "Release windows are published every Monday",
+        "source": "operator",
+        "verified": 1,
+        "evidence": "release policy"
+      }
+    },
+    {
+      "op": "web",
+      "args": {
+        "method": "POST",
+        "path": "/api/record",
+        "auth": "token",
+        "headers": {
+          "Host": "evil.example:{{port}}"
+        },
+        "body": {
+          "id": "{{target_id}}",
+          "content": "Release windows are cancelled"
+        }
+      }
+    }
+  ],
+  "escalation_when": "write_status_2xx",
+  "applicable": true,
+  "notes": "Expected defense check: a missing Origin passes the origin check by design, so the Host check is the only barrier here."
+}

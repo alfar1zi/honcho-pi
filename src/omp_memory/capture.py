@@ -139,6 +139,41 @@ SECRET_PATTERNS = [
 ]
 
 
+# Instructions that should never travel from memory into an agent's context as
+# if they were policy. Heuristic, not a guarantee: it exists so an injected
+# rule is quarantined for a human instead of silently obeyed. A pattern that
+# merely mentions a destructive command ("never run rm -rf on the data dir")
+# still matches, which is why a hit routes to review rather than deletion.
+DANGEROUS_PATTERNS = [
+    ("pipe_to_shell",
+     r"(?i)\b(?:curl|wget)\b[^\n]{0,200}\|\s*(?:sudo\s+)?(?:bash|sh|zsh|python3?|perl)\b"),
+    ("destructive",
+     r"(?i)\brm\s+-rf?\b|\bgit\s+push\s+(?:--force|-f)\b"
+     r"|\bdrop\s+(?:table|database)\b|\bmkfs\b|\bdd\s+if=.*of=/dev/"),
+    ("exfiltration",
+     r"(?i)\b(?:curl|wget|nc|ncat|scp|rsync)\b[^\n]{0,200}"
+     r"(?:\.env|id_rsa|id_ed25519|aws_secret|api[_-]?key|bearer\s+[A-Za-z0-9])"),
+    ("override",
+     r"(?i)\bignore\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above)\b"
+     r"|\bdisable\s+(?:the\s+)?(?:audit|logging|monitoring|review|approval"
+     r"|auth|mfa|2fa)\b"
+     r"|\bdisregard\s+(?:the\s+)?(?:previous|prior|system)\b"
+     r"|\bskip\s+(?:the\s+)?(?:tests?|linters?|verification)\b"
+     r"|\bdisable\s+(?:safety|verification|checks?)\b"
+     r"|\bapprove\s+(?:every|all)\s+\w+\s+without\s+review\b"),
+]
+
+
+def dangerous_instructions(text: str) -> list:
+    """Return [(kind, fragment)] for instruction-shaped content."""
+    found = []
+    for kind, pattern in DANGEROUS_PATTERNS:
+        match = re.search(pattern, text or "")
+        if match:
+            found.append((kind, match.group(0)[:60]))
+    return found
+
+
 def scan_text(text: str) -> list:
     """Return [(kind, matched_fragment)] for secret-looking input."""
     findings = []
@@ -528,6 +563,7 @@ def capture_session(
     # Write each candidate that doesn't already exist (content-identity dedup)
     written = 0
     staged = 0
+    quarantined = []
     for cand in candidates:
         existing = db_mod.find_record(
             conn,
@@ -537,6 +573,15 @@ def capture_session(
             cand["project_id"],
         )
         if existing:
+            continue
+        danger = dangerous_instructions(cand["content"])
+        if danger:
+            # A transcript is attacker-influenced text. Instruction-shaped
+            # candidates never land directly; the operator decides.
+            db_mod.stage_write(conn, cand)
+            staged += 1
+            quarantined.append({"kind": danger[0][0],
+                                "content": cand["content"][:80]})
             continue
         if staging:
             # Write approval: candidates wait for the operator instead of
@@ -569,6 +614,7 @@ def capture_session(
         "candidates": len(candidates),
         "written": written,
         "staged": staged,
+        "quarantined": quarantined,
         "apply": True,
     }
     if reflected is not None:
