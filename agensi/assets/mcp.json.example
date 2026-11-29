@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "omp-memory": {
+      "command": "omp-memory-mcp",
+      "args": []
+    }
+  }
+}
