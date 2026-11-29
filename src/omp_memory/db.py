@@ -1621,7 +1621,6 @@ def _rif_supersede(conn, record_id: str, rtype: str, norm: str,
             " VALUES (?, 'failure', ?, 'rif', ?)",
             (cand["id"], -RIF_PENALTY, now_iso()))
         penalized.append({"id": cand["id"], "from": conf, "to": new_conf})
-    conn.commit()
     return penalized
 
 
@@ -1957,13 +1956,15 @@ def remember(conn: sqlite3.Connection, rtype: str, content: str, evidence: str =
                          cue=normalize_cue(cue))
         applied = "inserted"
 
-    conn.commit()
     if valid_from or valid_until:
         conn.execute("UPDATE records SET valid_from=?, valid_until=? WHERE id=?",
                      (valid_from, valid_until, record_id))
-        conn.commit()
+    # One transaction: the record, its validity window and the predecessors it
+    # supersedes. Committing between them left a record inserted with no
+    # supersede history if the process died in between.
     rif_applied = _rif_supersede(conn, record_id, rtype, norm,
                                  decision["similar"])
+    conn.commit()
     advisory = decision["advisory"]
     plan_note = _future_tense_note(content, valid_from)
     if plan_note:
@@ -1972,6 +1973,24 @@ def remember(conn: sqlite3.Connection, rtype: str, content: str, evidence: str =
             "rif": rif_applied,
             "action": decision["action"], "reason": decision["reason"],
             "similar": decision["similar"], "advisory": advisory}
+
+
+def set_validity(conn: sqlite3.Connection, record_id: str,
+                 valid_from: str = "", valid_until: str = "") -> dict:
+    """Set one record's bi-temporal window without touching its content.
+
+    The MCP remember path used to call remember() a second time to apply the
+    window, which re-wrote evidence, verified and confidence to their defaults
+    on the same row. This names the intent instead.
+    """
+    row = get_record(conn, record_id)
+    if not row:
+        raise NotFound(f"record {record_id} not found")
+    conn.execute(
+        "UPDATE records SET valid_from=?, valid_until=?, updated_at=? WHERE id=?",
+        (valid_from or "", valid_until or "", now_iso(), record_id))
+    conn.commit()
+    return get_record(conn, record_id)
 
 
 # Future-tense markers (graphiti temporal_edge_utils.py pattern): a plan is

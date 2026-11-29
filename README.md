@@ -267,7 +267,7 @@ Two things make it automatic:
 1. **A brief built from evidence** (`handoff.py`): the operator's verbatim
    requests, decisions and corrections from memory, observed failures, files
    touched. No model paraphrase. Role-filtered so retry-fallback hops
-   (`role != "default"`) are not counted as switches — omp's own
+   (`role != "default"`) are not counted as switches - omp's own
    `lastModelChangeRole(skipEphemeral)` skips the same rows.
 2. **An extension that delivers it** (`~/.omp/agent/extensions/omp-handoff.ts`)
    on `before_agent_start`, by comparing `ctx.model` with the last model it
@@ -296,8 +296,10 @@ Set up the honcho-pi memory: run `npx honcho-pi@latest setup`, then follow its R
 ```python
 import omp_memory as m
 
-conn = m.connect()
-m.remember(conn, "FACT", "Install dependencies with uv, not pip", verified=1, source="s1")
+conn = m.connect()   # honours OMP_MEMORY_DB, else ~/.omp/memory
+m.init_db(conn)   # creates or migrates the schema; connect() alone does not
+m.remember(conn, "FACT", "Install dependencies with uv, not pip",
+           verified=1, evidence="agreed in the 2026-10 review", source="s1")
 hits = m.recall(conn, "install dependencies", limit=3)
 ```
 

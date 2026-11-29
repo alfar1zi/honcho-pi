@@ -31,6 +31,7 @@ Environment
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import secrets
@@ -386,10 +387,11 @@ def tool_remember(args: Dict[str, Any], user: str = "") -> str:
         valid_from = str(args.get("valid_from") or "")
         valid_until = str(args.get("valid_until") or "")
         if valid_from or valid_until:
-            # Route through the primitive so the future-tense guard fires;
-            # re-apply on the same id is a no-op update of the window.
-            db.remember(conn, rtype=rtype, content=_clip(content),
-                        valid_from=valid_from, valid_until=valid_until)
+            # Re-apply on the same id only updates the window, but the second
+            # call supplied no evidence/verified/confidence, so it would have
+            # rewritten those to their defaults on the same row.
+            db.set_validity(conn, rid, valid_from=valid_from,
+                            valid_until=valid_until)
         if anchor_path:
             import hashlib
             try:
@@ -917,7 +919,12 @@ class _Handler(BaseHTTPRequestHandler):
         if not header.lower().startswith("bearer "):
             return None
         token = header[7:].strip()
-        return token if token in self.tokens else None
+        # Constant-time compare: `in` short-circuits on the first differing
+        # byte, which leaks token prefixes to a caller that can time us.
+        for known in self.tokens:
+            if hmac.compare_digest(token, known):
+                return known
+        return None
 
     def _send(self, code: int, payload: Any) -> None:
         body = json.dumps(payload).encode()
