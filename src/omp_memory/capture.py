@@ -508,6 +508,7 @@ def capture_session(
     session_path: Path | None = None,
     apply: bool = False,
     dry_run: bool = False,
+    session_id: str = "",
     reflect: bool = False,
     staging: bool = False,
 ) -> dict:
@@ -532,6 +533,9 @@ def capture_session(
     if not entries:
         return {"error": "session file empty", "candidates": [], "written": 0}
 
+    # The id must match the one the agent passed to recall, or credit
+    # assignment cannot bind an outcome to what was actually shown.
+    sid = session_id or Path(session_path).stem
     candidates = extract_lessons(entries, session_path)
 
     if not candidates:
@@ -605,6 +609,13 @@ def capture_session(
         )
         written += 1
     conn.commit()
+    # Objective outcomes found in the transcript, logged after the lessons so
+    # promotion can see them. Ambiguous results produce nothing.
+    from . import outcomes as _outcomes
+    logged = []
+    for kind in _outcomes.extract(entries):
+        logged.append(db_mod.log_outcome(
+            conn, kind, session_id=sid, evidence_ref=str(session_path)))
     reflected = None
     if reflect and apply:
         from . import experience
@@ -615,6 +626,7 @@ def capture_session(
         "written": written,
         "staged": staged,
         "quarantined": quarantined,
+        "outcomes": logged,
         "apply": True,
     }
     if reflected is not None:

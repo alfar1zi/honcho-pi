@@ -136,7 +136,7 @@ def test_migration_v18_to_v19_reconstructs_trust(tmp_path):
     conn.commit()
 
     db.init_db(conn, str(path))
-    assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == 19
+    assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == db.SCHEMA_VERSION
     assert db.get_record(conn, with_evidence)["trust"] == "attested"
     assert db.get_record(conn, no_evidence)["trust"] == "claimed"
     conn.close()

@@ -1,0 +1,191 @@
+{
+  "benchmark": "scale",
+  "manifest": {
+    "benchmark": "scale",
+    "timestamp": "2026-11-29T02:23:25+00:00",
+    "git_commit": "2a012b5",
+    "python": "3.12.3",
+    "python_implementation": "CPython",
+    "sqlite": "3.45.1",
+    "seed": 1337,
+    "machine": {
+      "cpu_model": "Intel(R) Core(TM) i7-8650U CPU @ 1.90GHz",
+      "cpu_count": 8,
+      "ram_mb": 15730,
+      "os": "Linux-7.0.0-42-generic-x86_64-with-glibc2.39",
+      "kernel": "7.0.0-42-generic",
+      "arch": "x86_64"
+    },
+    "sizes_requested": [
+      1000,
+      10000
+    ],
+    "sizes_measured": [
+      1000
+    ],
+    "not_measured": [
+      {
+        "records": 10000,
+        "reason": "projected 449s from the 1000-record level exceeds the remaining 255s budget"
+      }
+    ],
+    "budget_seconds": 280,
+    "total_seconds": 25.1,
+    "percentile_method": "nearest rank over the sorted real timings",
+    "load_path": "db.upsert_record per record up to 10000 rows, the shipped honcho-pack-1 import path above it; db.remember latency is a sample taken at the full store size, where each sample adds one row",
+    "cost": {
+      "llm_calls_per_operation": 0,
+      "statement": "honcho-pi makes zero LLM calls. All measured operations are local SQLite and Python work, so there is no token cost and no per-operation money. Competitor pricing is not estimated here."
+    }
+  },
+  "levels": [
+    {
+      "records": 1000,
+      "elapsed_seconds": 24.94,
+      "generation_seconds": 0.02,
+      "corpus": {
+        "records": 1000,
+        "fts_rows": 1000,
+        "verified_rows": 47,
+        "types": {
+          "CORRECTION": 55,
+          "DECISION": 87,
+          "FACT": 470,
+          "INFERENCE": 146,
+          "INTENT": 51,
+          "PROCEDURAL": 55,
+          "RULE": 92,
+          "WORKFLOW": 44
+        },
+        "length_p50": 476,
+        "length_p95": 927,
+        "length_max": 1014,
+        "queries": 150,
+        "mean_recall_hits": 1.0
+      },
+      "timings": {
+        "bulk_load_upsert": {
+          "n": 1000,
+          "p50_ms": 0.3716,
+          "p95_ms": 1.1266,
+          "p99_ms": 10.7139,
+          "min_ms": 0.1583,
+          "max_ms": 11.8586
+        },
+        "bulk_load_pack": {
+          "n": 0,
+          "p50_ms": null,
+          "p95_ms": null,
+          "p99_ms": null
+        },
+        "remember_sampled": {
+          "n": 100,
+          "p50_ms": 40.9905,
+          "p95_ms": 62.4647,
+          "p99_ms": 79.5138,
+          "min_ms": 3.8106,
+          "max_ms": 88.7576
+        },
+        "recall": {
+          "n": 150,
+          "p50_ms": 3.1051,
+          "p95_ms": 6.5527,
+          "p99_ms": 8.2208,
+          "min_ms": 1.7977,
+          "max_ms": 8.232
+        },
+        "recall_explain": {
+          "n": 150,
+          "p50_ms": 3.0167,
+          "p95_ms": 4.7384,
+          "p99_ms": 6.0469,
+          "min_ms": 1.5539,
+          "max_ms": 7.3927
+        },
+        "digest": {
+          "n": 20,
+          "p50_ms": 6.9702,
+          "p95_ms": 10.0342,
+          "p99_ms": 13.491,
+          "min_ms": 5.1416,
+          "max_ms": 13.491
+        },
+        "apply_decay": {
+          "n": 5,
+          "p50_ms": 223.788,
+          "p95_ms": 339.0834,
+          "p99_ms": 339.0834,
+          "min_ms": 151.1557,
+          "max_ms": 339.0834
+        },
+        "pack_export": {
+          "n": 3,
+          "p50_ms": 91.3512,
+          "p95_ms": 123.7996,
+          "p99_ms": 123.7996,
+          "min_ms": 77.1681,
+          "max_ms": 123.7996
+        },
+        "pack_import": {
+          "n": 2,
+          "p50_ms": 386.0781,
+          "p95_ms": 437.8656,
+          "p99_ms": 437.8656,
+          "min_ms": 386.0781,
+          "max_ms": 437.8656
+        },
+        "startup_import": {
+          "n": 5,
+          "p50_ms": 187.3083,
+          "p95_ms": 283.4491,
+          "p99_ms": 283.4491,
+          "min_ms": 131.8754,
+          "max_ms": 283.4491
+        },
+        "startup_cli_stats": {
+          "n": 3,
+          "p50_ms": 424.7105,
+          "p95_ms": 440.8716,
+          "p99_ms": 440.8716,
+          "min_ms": 379.2191,
+          "max_ms": 440.8716
+        }
+      },
+      "load": {
+        "kind": "upsert_record",
+        "seconds": 0.61
+      },
+      "extras": {
+        "bulk_load_records_per_second": 1647.5,
+        "digest_chars": 1966,
+        "decay_records_moved_total": 4508,
+        "pack_bytes": 60217,
+        "pack_records": 1100,
+        "import_result": {
+          "imported": 1100,
+          "merged": 0,
+          "total": 1100
+        }
+      },
+      "store": {
+        "db_bytes": 3530752,
+        "wal_bytes": 5529072,
+        "db_mb": 3.37,
+        "page_count": 862,
+        "page_size": 4096
+      },
+      "peak_rss_mb": 33.3,
+      "concurrency": {
+        "writers": 4,
+        "writes_per_writer": 60,
+        "readers": 2,
+        "seconds": 14.28,
+        "writes_committed": 240,
+        "reads_completed": 317,
+        "failure_count": 0,
+        "failures": [],
+        "workers_reporting": 6
+      }
+    }
+  ]
+}

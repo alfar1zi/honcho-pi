@@ -309,6 +309,61 @@ def cmd_reinforce(args) -> int:
     return 0
 
 
+def cmd_verify(args) -> int:
+    """Re-check structured evidence; valid keeps attestation, stale demotes."""
+    conn = _open()
+    try:
+        summary = db.verify_evidence(
+            conn, repo_root=args.repo or None, record_id=args.record_id,
+            project_id=args.project, apply=not args.dry_run)
+    finally:
+        conn.close()
+    if args.json:
+        print(json.dumps(summary, indent=2, sort_keys=True))
+    else:
+        print(f"checked {summary['checked']} structured, "
+              f"{summary['free_text']} free-text skipped")
+        print(f"valid {summary['valid']} stale {summary['stale']} "
+              f"gone {summary['gone']} invalid {summary['invalid']} "
+              f"demoted {summary['demoted']}")
+    return 0
+
+
+def cmd_calibrate(args) -> int:
+    conn = _open()
+    try:
+        report = db.calibrate(conn, min_samples=args.min_samples)
+    finally:
+        conn.close()
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    if report.get("insufficient"):
+        print(f"insufficient data: {report['samples']} labelled samples "
+              f"(need {report['min_samples']})")
+        if report.get("message"):
+            print(report["message"])
+        return 0
+    print(f"samples {report['samples']}  brier {report['brier']:.4f}  "
+          f"ece {report['ece']:.4f}")
+    print(f"{'bin':>9} {'n':>6} {'conf':>7} {'success':>8}")
+    for b in report["bins"]:
+        print(f"{b['lo']:.1f}-{b['hi']:.1f} {b['n']:6d} "
+              f"{b['mean_confidence']:7.3f} {b['observed_success']:8.3f}")
+    return 0
+
+
+def cmd_outcome(args) -> int:
+    conn = _open()
+    try:
+        report = db.log_outcome(conn, args.kind, session_id=args.session or "",
+                                evidence_ref=args.evidence_ref or "")
+    finally:
+        conn.close()
+    print(f"outcome {args.kind} id={report['id']} credited {report['credited']}")
+    return 0
+
+
 def cmd_attest(args) -> int:
     """Operator attestation: the only path an agent-written record has into
     ATTESTED trust. Deliberately CLI-only; no MCP tool exposes it."""
@@ -353,7 +408,7 @@ def cmd_maintenance(args) -> int:
             from . import capture
             report = capture.capture_session(
                 db, conn, apply=args.apply, reflect=args.reflect,
-                staging=args.staging)
+                staging=args.staging, session_id=getattr(args, "session", "") or "")
             print(json.dumps({k: v for k, v in report.items() if k != "candidates"},
                              indent=2, sort_keys=True))
         elif op == "ingest_md":
@@ -729,6 +784,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--evidence", default=None,
                    help="why the correction is true")
     p.set_defaults(func=cmd_reinforce)
+
+    p = sub.add_parser("verify", help="re-check structured evidence and demote stale attestations")
+    p.add_argument("--repo", default=None, help="repository root for file and commit evidence")
+    p.add_argument("--record-id", default=None)
+    p.add_argument("--project", default=None)
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("calibrate", help="confidence vs observed outcomes: Brier and ECE")
+    p.add_argument("--min-samples", type=int, default=None)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_calibrate)
+
+    p = sub.add_parser("outcome", help="record an objective outcome for credit assignment")
+    p.add_argument("kind", choices=sorted(db.OUTCOME_KINDS))
+    p.add_argument("--session", default=None)
+    p.add_argument("--evidence-ref", default=None)
+    p.set_defaults(func=cmd_outcome)
 
     p = sub.add_parser("attest", help="mark a record operator-attested (agent records cannot self-verify)")
     p.add_argument("record_id")

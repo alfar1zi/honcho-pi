@@ -283,7 +283,10 @@ def tool_recall(args: Dict[str, Any], user: str = "") -> str:
         # Retrieval practice: the act of recalling is itself a learning
         # event. Logged as a zero-delta signal so it starts the spacing
         # clock and feeds consolidation without moving confidence.
-        db.log_retrieval(conn, _last_recall[user])
+        db.log_retrieval(conn, _last_recall[user],
+                         session_id=str(args.get("session") or ""),
+                         channel="digest" if args.get("brief") else "recall",
+                         query=query)
         if args.get("brief"):
             # L0 progressive disclosure: index only, token cost visible.
             out = [f"Recalled {len(rows)} record(s) for {query!r} (brief index):"]
@@ -298,7 +301,7 @@ def tool_recall(args: Dict[str, Any], user: str = "") -> str:
         out = [f"Recalled {len(rows)} memory record(s) for {query!r}:"]
         for r in rows:
             flag = "verified" if r["verified"] else "unverified"
-            trust = r.get("trust", "claimed")
+            trust = db.effective_trust(r)
             out.append(
                 f"- [{r['type']}] {_clip(r['content'], 500)}\n"
                 f"  id={r['id']} confidence={float(r['confidence']):.2f} {flag}"
@@ -517,7 +520,8 @@ def tool_maintenance(args: Dict[str, Any], user: str = "") -> str:
             report = capture.capture_session(
                 db, conn, apply=bool(args.get("apply")),
                 reflect=bool(args.get("reflect")),
-                staging=bool(args.get("staging")))
+                staging=bool(args.get("staging")),
+                session_id=str(args.get("session") or ""))
             return json.dumps(report, indent=2, sort_keys=True)
         if op == "ingest_md":
             # omp's `learn` tool appends to memories/**/learned.md after a

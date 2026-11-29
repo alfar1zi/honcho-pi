@@ -220,7 +220,21 @@ PRE_COMPRESS_CHECKPOINT_API_VERSION = 2
 TRUST_CLAIMED = "claimed"
 TRUST_ATTESTED = "attested"
 CLAIMED_CONFIDENCE_CAP = 0.65
-SCHEMA_VERSION = 19
+# An attestation is a statement about a moment, not a permanent property. Past
+# this age recall marks it and promotion treats the record as claimed again.
+ATTESTED_MAX_AGE_DAYS = 90
+# Credit assignment: records surfaced in a session before an objective outcome
+# get a small signal, weighted by rank. Small on purpose: one run is noise.
+CREDIT_ASSIGN_MAX_RANK = 10
+CREDIT_ASSIGN_DELTA = 0.02
+# Below this many labelled outcomes a calibration report is noise, so it says
+# so instead of printing a number that looks authoritative.
+CALIBRATION_MIN_SAMPLES = 30
+# A stale attestation is not a lie, but it is no longer current: the file it
+# named changed. Lower the confidence so a fresh unverified claim can outrank it.
+EVIDENCE_STALE_PENALTY = 0.15
+_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$")
+SCHEMA_VERSION = 20
 # Recall reranking weights. Lexical is dominant (0.70) because recall is
 # primarily an inquiry of relevance. Heat is moderate (0.25) so stale yet
 # relevant records do not sink while breaking ties among equally relevant
@@ -698,7 +712,8 @@ _RECORDS_DDL = """CREATE TABLE IF NOT EXISTS records (
         anchor_sha TEXT NOT NULL DEFAULT '',
         stale INTEGER NOT NULL DEFAULT 0,
         consolidated_at TEXT NOT NULL DEFAULT '',
-        trust TEXT NOT NULL DEFAULT 'claimed'
+        trust TEXT NOT NULL DEFAULT 'claimed',
+        attested_at TEXT NOT NULL DEFAULT ''
     );"""
 
 
@@ -808,7 +823,79 @@ def _create_schema(conn: sqlite3.Connection):
     );
     CREATE INDEX IF NOT EXISTS idx_promotion_record ON promotion_log(record_id);
     CREATE INDEX IF NOT EXISTS idx_graveyard_ts     ON forgotten_graveyard(ts);
+    CREATE TABLE IF NOT EXISTS recall_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts TEXT NOT NULL,
+        session_id TEXT NOT NULL DEFAULT '',
+        record_id TEXT NOT NULL,
+        query_hash TEXT NOT NULL DEFAULT '',
+        rank INTEGER NOT NULL DEFAULT 0,
+        channel TEXT NOT NULL DEFAULT 'recall',
+        confidence REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_recall_session ON recall_events(session_id);
+    CREATE INDEX IF NOT EXISTS idx_recall_record  ON recall_events(record_id);
+    CREATE TABLE IF NOT EXISTS credit_assignments (
+        outcome_id INTEGER NOT NULL,
+        record_id  TEXT NOT NULL,
+        PRIMARY KEY (outcome_id, record_id)
+    );
+    CREATE TABLE IF NOT EXISTS outcome_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts TEXT NOT NULL,
+        session_id TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL,
+        evidence_ref TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_outcome_session ON outcome_events(session_id);
+    CREATE TABLE IF NOT EXISTS evidence_checks (
+        record_id  TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        target     TEXT NOT NULL DEFAULT '',
+        status     TEXT NOT NULL,
+        detail     TEXT NOT NULL DEFAULT '',
+        checked_at TEXT NOT NULL,
+        PRIMARY KEY (record_id, kind, target)
+    );
     """)
+
+
+_V20_TABLES = """
+    CREATE TABLE IF NOT EXISTS recall_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts TEXT NOT NULL,
+        session_id TEXT NOT NULL DEFAULT '',
+        record_id TEXT NOT NULL,
+        query_hash TEXT NOT NULL DEFAULT '',
+        rank INTEGER NOT NULL DEFAULT 0,
+        channel TEXT NOT NULL DEFAULT 'recall',
+        confidence REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_recall_session ON recall_events(session_id);
+    CREATE INDEX IF NOT EXISTS idx_recall_record  ON recall_events(record_id);
+    CREATE TABLE IF NOT EXISTS credit_assignments (
+        outcome_id INTEGER NOT NULL,
+        record_id  TEXT NOT NULL,
+        PRIMARY KEY (outcome_id, record_id)
+    );
+    CREATE TABLE IF NOT EXISTS outcome_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts TEXT NOT NULL,
+        session_id TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL,
+        evidence_ref TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_outcome_session ON outcome_events(session_id);
+    CREATE TABLE IF NOT EXISTS evidence_checks (
+        record_id  TEXT NOT NULL,
+        kind       TEXT NOT NULL,
+        target     TEXT NOT NULL DEFAULT '',
+        status     TEXT NOT NULL,
+        detail     TEXT NOT NULL DEFAULT '',
+        checked_at TEXT NOT NULL,
+        PRIMARY KEY (record_id, kind, target)
+    );
+"""
 
 
 def _create_fts_triggers(conn: sqlite3.Connection):
@@ -1276,6 +1363,22 @@ def _migrate(conn: sqlite3.Connection):
         conn.execute("INSERT INTO schema_version(version) VALUES (19)")
         conn.commit()
 
+    if version < 20:
+        # v20: attested_at gives attestation an age, and the recall/outcome
+        # tables make credit assignment and calibration possible at all.
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(records)").fetchall()]
+        if "attested_at" not in cols:
+            conn.execute(
+                "ALTER TABLE records ADD COLUMN attested_at TEXT NOT NULL DEFAULT ''")
+            # Seed the age from updated_at: an attested row needs some clock,
+            # and updated_at is the closest honest one available.
+            conn.execute(
+                "UPDATE records SET attested_at=updated_at WHERE trust='attested'")
+        conn.executescript(_V20_TABLES)
+        conn.execute("DELETE FROM schema_version")
+        conn.execute("INSERT INTO schema_version(version) VALUES (20)")
+        conn.commit()
+
     # Every migration path must leave the index consistent with the table.
     _reconcile_fts(conn)
 
@@ -1306,6 +1409,39 @@ def init_db(conn: sqlite3.Connection, db_path: str = None, auto_repair: bool = T
     _create_schema(conn)
     _migrate(conn)
     conn.commit()
+
+
+OUTCOME_KINDS = ("test_pass", "test_fail", "build_pass", "build_fail",
+                 "revert", "user_correction")
+_PASS_KINDS = {"test_pass", "build_pass"}
+
+
+def effective_trust(row: dict, now=None) -> str:
+    """Trust as it stands now. An attestation ages out; a claim never rises."""
+    trust = (row.get("trust") or TRUST_CLAIMED)
+    if trust != TRUST_ATTESTED:
+        return TRUST_CLAIMED
+    stamp = row.get("attested_at") or ""
+    if not stamp:
+        # Migrated rows predate the stamp; treat them as attested rather than
+        # silently demoting everything the operator had already trusted.
+        return TRUST_ATTESTED
+    ts = _parse_ts(stamp)
+    if not ts:
+        return TRUST_ATTESTED
+    now = now or datetime.now(timezone.utc)
+    age = now - ts
+    if age > timedelta(days=ATTESTED_MAX_AGE_DAYS):
+        return TRUST_CLAIMED
+    return TRUST_ATTESTED
+
+
+def trust_age_days(row: dict, now=None) -> float:
+    stamp = _parse_ts(row.get("attested_at") or "")
+    if not stamp:
+        return 0.0
+    now = now or datetime.now(timezone.utc)
+    return max(0.0, (now - stamp).total_seconds() / 86400.0)
 
 
 # --- records -----------------------------------------------------------------
@@ -1692,21 +1828,272 @@ def _set_superseded(conn, record_id: str, source: str,
     return linked
 
 
-def log_retrieval(conn, record_ids: list) -> int:
+def log_retrieval(conn, record_ids: list, session_id: str = "",
+                  channel: str = "recall", query: str = "") -> int:
     """Log one zero-delta retrieval signal per record (Roediger & Karpicke 2006).
 
     A retrieval is a learning event, not a confirmation: delta 0 moves no
     confidence, but it starts the spacing clock and counts toward
-    consolidation.
+    consolidation. It also lands in recall_events, which is the only record of
+    what was actually shown to the agent: credit assignment and calibration
+    are impossible without it.
     """
     n = 0
-    for rid in record_ids:
+    stamp = now_iso()
+    qhash = hashlib.sha256(normalize_content(query).encode()).hexdigest()[:16] if query else ""
+    for rank, rid in enumerate(record_ids):
         cur = conn.execute(
             "INSERT INTO reinforcement (record_id, signal, delta, source, ts)"
-            " VALUES (?, 'retrieval', 0.0, 'recall', ?)", (rid, now_iso()))
+            " VALUES (?, 'retrieval', 0.0, 'recall', ?)", (rid, stamp))
         n += cur.rowcount
+        row = conn.execute("SELECT confidence FROM records WHERE id=?", (rid,)).fetchone()
+        conn.execute(
+            "INSERT INTO recall_events (ts, session_id, record_id, query_hash,"
+            " rank, channel, confidence) VALUES (?,?,?,?,?,?,?)",
+            (stamp, session_id or "", rid, qhash, rank, channel,
+             float(row[0]) if row else 0.0))
     conn.commit()
     return n
+
+
+def log_outcome(conn, kind: str, session_id: str = "", evidence_ref: str = "",
+                assign: bool = True) -> dict:
+    """Record an objective outcome, then credit the records that preceded it.
+
+    kind is one of OUTCOME_KINDS. Anything ambiguous must not reach here: a
+    wrong label is worse than a missing one, because credit assignment is the
+    only evidence the engine has about being right.
+    """
+    if kind not in OUTCOME_KINDS:
+        raise ValueError(f"invalid outcome kind: {kind}")
+    cur = conn.execute(
+        "INSERT INTO outcome_events (ts, session_id, kind, evidence_ref)"
+        " VALUES (?,?,?,?)", (now_iso(), session_id or "", kind, evidence_ref or ""))
+    conn.commit()
+    outcome_id = cur.lastrowid
+    report = {"id": outcome_id, "kind": kind, "credited": 0}
+    if assign:
+        report["credited"] = assign_credit(conn, outcome_id, session_id, kind)
+    return report
+
+
+def assign_credit(conn, outcome_id: int, session_id: str, kind: str) -> int:
+    """Give the records surfaced in this session a small signal.
+
+    Weighted by rank (the first hit is the one most likely to have been used)
+    and bounded: one outcome moves a record a little, not a lot. Each
+    (outcome, record) pair is credited once.
+    """
+    if not session_id:
+        return 0
+    rows = conn.execute(
+        "SELECT record_id, min(rank) AS rank FROM recall_events"
+        " WHERE session_id=? GROUP BY record_id", (session_id,)).fetchall()
+    applied = 0
+    for row in rows:
+        rid = row["record_id"]
+        rank = int(row["rank"] or 0)
+        if rank > CREDIT_ASSIGN_MAX_RANK:
+            continue
+        seen = conn.execute(
+            "SELECT 1 FROM credit_assignments WHERE outcome_id=? AND record_id=?",
+            (outcome_id, rid)).fetchone()
+        if seen:
+            continue
+        delta = CREDIT_ASSIGN_DELTA / (1.0 + rank)
+        if kind not in _PASS_KINDS:
+            delta = -delta
+        try:
+            conn.execute(
+                "INSERT INTO reinforcement (record_id, signal, delta, source, ts)"
+                " VALUES (?,?,?,?,?)",
+                (rid, "success" if kind in _PASS_KINDS else "failure", delta,
+                 f"credit:{outcome_id}", now_iso()))
+            conn.execute(
+                "UPDATE records SET confidence=min(1.0, max(0.0, confidence+?))"
+                " WHERE id=?", (delta, rid))
+            conn.execute(
+                "INSERT INTO credit_assignments (outcome_id, record_id) VALUES (?,?)",
+                (outcome_id, rid))
+            applied += 1
+        except sqlite3.Error:
+            continue
+    conn.commit()
+    return applied
+
+
+def _check_evidence_payload(conn, spec: dict, repo_root: Path) -> list:
+    """Return [(kind, target, status, detail)] for one structured evidence blob.
+
+    Never executes anything from the record. A file is read and hashed; a
+    commit is asked about with `git cat-file -e` using an argument list (no
+    shell) and a strict sha; a test_result only points at an outcome row.
+    """
+    out = []
+    rel = spec.get("file")
+    if rel:
+        root = repo_root.resolve()
+        target = (root / str(rel)).resolve()
+        if not target.is_relative_to(root):
+            out.append(("file", str(rel), "invalid", "path escapes the repo"))
+        elif not target.is_file():
+            out.append(("file", str(rel), "gone", "file no longer exists"))
+        else:
+            actual = hashlib.sha256(target.read_bytes()).hexdigest()
+            expected = str(spec.get("sha256") or "").lower()
+            if expected and actual != expected:
+                out.append(("file", str(rel), "stale", "content hash changed"))
+            else:
+                out.append(("file", str(rel), "valid", ""))
+    commit = spec.get("commit")
+    if commit:
+        sha = str(commit).strip().lower()
+        if not _SHA_RE.match(sha):
+            out.append(("commit", sha[:12], "invalid", "not a hex sha"))
+        else:
+            try:
+                proc = subprocess.run(
+                    ["git", "cat-file", "-e", sha + "^{commit}"],
+                    cwd=str(repo_root), capture_output=True, timeout=10)
+                ok = proc.returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+            out.append(("commit", sha[:12], "valid" if ok else "gone",
+                        "" if ok else "commit not in this repository"))
+    test_ref = spec.get("test_result")
+    if test_ref not in (None, ""):
+        row = conn.execute("SELECT kind FROM outcome_events WHERE id=?",
+                           (test_ref,)).fetchone()
+        if not row:
+            out.append(("test_result", str(test_ref), "gone", "no such outcome"))
+        elif row["kind"] not in _PASS_KINDS:
+            out.append(("test_result", str(test_ref), "stale",
+                        f"outcome was {row['kind']}, not a pass"))
+        else:
+            out.append(("test_result", str(test_ref), "valid", row["kind"]))
+    if not out:
+        out.append(("unknown", "", "invalid", "no checkable field in evidence"))
+    return out
+
+
+def verify_evidence(conn, repo_root=None, record_id=None, project_id=None,
+                    apply: bool = True) -> dict:
+    """Re-check every structured evidence blob and act on what changed.
+
+    valid keeps attestation, stale lowers confidence and demotes the record to
+    claimed, gone additionally flags it for supersede review. Free-text
+    evidence has nothing to check, so it is counted and left alone.
+    """
+    root = Path(repo_root) if repo_root else _repo_root()
+    sql = "SELECT * FROM records"
+    params = []
+    clauses = []
+    if record_id:
+        clauses.append("id=?")
+        params.append(record_id)
+    if project_id:
+        clauses.append("(project_id=? OR project_ids LIKE ?)")
+        params.extend([project_id, f"%{project_id}%"])
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    summary = {"checked": 0, "valid": 0, "stale": 0, "gone": 0,
+               "invalid": 0, "free_text": 0, "demoted": 0, "root": str(root)}
+    for row in [dict(r) for r in conn.execute(sql, params)]:
+        text = (row.get("evidence") or "").strip()
+        if not text.startswith("{"):
+            if text:
+                summary["free_text"] += 1
+            continue
+        try:
+            spec = json.loads(text)
+        except json.JSONDecodeError:
+            summary["invalid"] += 1
+            continue
+        if not isinstance(spec, dict):
+            summary["invalid"] += 1
+            continue
+        summary["checked"] += 1
+        checks = _check_evidence_payload(conn, spec, root)
+        worst = "valid"
+        for kind, target, status, detail in checks:
+            summary[status] = summary.get(status, 0) + 1
+            conn.execute(
+                "INSERT OR REPLACE INTO evidence_checks"
+                " (record_id, kind, target, status, detail, checked_at)"
+                " VALUES (?,?,?,?,?,?)",
+                (row["id"], kind, target, status, detail, now_iso()))
+            if status in ("gone", "stale", "invalid"):
+                worst = "gone" if status == "gone" else (
+                    "stale" if worst == "valid" else worst)
+        if apply and worst != "valid":
+            conn.execute(
+                "UPDATE records SET trust=?, confidence=min(1.0, max(0.0,"
+                " confidence-?)), stale=CASE WHEN ?='gone' THEN 1 ELSE stale END,"
+                " updated_at=? WHERE id=?",
+                (TRUST_CLAIMED, EVIDENCE_STALE_PENALTY, worst, now_iso(), row["id"]))
+            summary["demoted"] += 1
+    conn.commit()
+    return summary
+
+
+def _repo_root() -> Path:
+    try:
+        proc = subprocess.run(["git", "rev-parse", "--show-toplevel"],
+                              capture_output=True, text=True, timeout=10)
+        if proc.returncode == 0 and proc.stdout.strip():
+            return Path(proc.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return Path.cwd()
+
+
+def calibrate(conn, min_samples: int = None) -> dict:
+    """Confidence vs observed success after a retrieval.
+
+    Brier and ECE over bins of the confidence the engine claimed AT RECALL
+    time. Below min_samples the honest answer is "not enough data", so it says
+    that instead of printing a number that looks authoritative.
+    """
+    min_samples = CALIBRATION_MIN_SAMPLES if min_samples is None else min_samples
+    rows = conn.execute("""
+        SELECT r.confidence AS conf,
+               CASE WHEN o.kind IN ('test_pass','build_pass') THEN 1 ELSE 0 END AS ok
+        FROM recall_events r
+        JOIN (SELECT o1.session_id, o1.kind FROM outcome_events o1
+              JOIN (SELECT session_id, max(id) AS mid FROM outcome_events
+                    GROUP BY session_id) m ON m.mid = o1.id) o
+          ON o.session_id = r.session_id
+        WHERE r.session_id <> ''
+    """).fetchall()
+    n = len(rows)
+    if n == 0:
+        return {"samples": 0, "insufficient": True, "min_samples": min_samples,
+                "message": "no recall events with a labelled outcome yet"}
+    bins = {}
+    for row in rows:
+        conf = min(1.0, max(0.0, float(row["conf"])))
+        idx = min(9, int(conf * 10))
+        b = bins.setdefault(idx, {"lo": idx / 10, "hi": (idx + 1) / 10,
+                                  "n": 0, "conf": 0.0, "ok": 0})
+        b["n"] += 1
+        b["conf"] += conf
+        b["ok"] += int(row["ok"])
+    table = []
+    brier = 0.0
+    ece = 0.0
+    for idx in sorted(bins):
+        b = bins[idx]
+        mean_conf = b["conf"] / b["n"]
+        acc = b["ok"] / b["n"]
+        brier += sum((r["conf"] - r["ok"]) ** 2 for r in rows
+                     if min(9, int(max(0.0, float(r["conf"])) * 10)) == idx)
+        ece += (b["n"] / n) * abs(acc - mean_conf)
+        table.append({"lo": b["lo"], "hi": b["hi"], "n": b["n"],
+                      "mean_confidence": round(mean_conf, 4),
+                      "observed_success": round(acc, 4)})
+    return {"samples": n, "insufficient": n < min_samples,
+            "min_samples": min_samples,
+            "brier": round(brier / n, 4), "ece": round(ece, 4), "bins": table}
 
 
 def consolidate(conn, now=None) -> list:
@@ -3343,7 +3730,7 @@ def promote_hot(conn: sqlite3.Connection, record_id: str = None, now=None):
         # was useful, not that it is true. Promotion to FACT needs an operator
         # attestation; without it the move is refused and recorded, never
         # silently skipped.
-        if row.get("trust") != TRUST_ATTESTED:
+        if effective_trust(row) != TRUST_ATTESTED:
             conn.execute(
                 "INSERT INTO promotion_blocked (record_id, from_type, reason, heat, ts)"
                 " VALUES (?,?,?,?,?)",
@@ -3657,9 +4044,9 @@ def attest(conn: sqlite3.Connection, record_id: str, evidence: str = "") -> dict
     if not row:
         raise NotFound(f"record {record_id} not found")
     conn.execute(
-        "UPDATE records SET trust=?, verified=1, evidence=?, updated_at=?"
-        " WHERE id=?",
-        (TRUST_ATTESTED, evidence.strip(), now_iso(), record_id))
+        "UPDATE records SET trust=?, verified=1, evidence=?, updated_at=?,"
+        " attested_at=? WHERE id=?",
+        (TRUST_ATTESTED, evidence.strip(), now_iso(), now_iso(), record_id))
     conn.commit()
     return get_record(conn, record_id)
 

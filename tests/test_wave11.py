@@ -196,7 +196,7 @@ def test_procedural_reflective_roundtrip(tmp_path):
     from omp_memory import db as d
     conn = d.connect(str(tmp_path / "m.db"))
     d.init_db(conn)
-    assert d.SCHEMA_VERSION == 19
+    assert d.SCHEMA_VERSION == 20
     r1 = d.remember(conn, "PROCEDURAL",
                     "migrate with rebuild_records_check swap then reconcile fts",
                     verified=1, evidence="attested in test")
@@ -241,7 +241,7 @@ def test_migration_v13_to_v14_rebuilds_check(tmp_path):
     conn.commit()
     d.init_db(conn)  # replays v14: rebuild + reconcile
     v = conn.execute("SELECT version FROM schema_version").fetchone()[0]
-    assert v == 19
+    assert v == 20
     rid = d.remember(conn, "PROCEDURAL", "procedure after rebuild", verified=1, evidence="attested in test")
     assert rid
     conn.close()

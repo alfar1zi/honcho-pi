@@ -90,6 +90,9 @@ instead of stored, and any such record is kept out of the always-injected digest
 
 ```bash
 omp-memory attest <id> --evidence "checked against the runbook"   # claim -> attested
+omp-memory verify                # re-check structured evidence, demote what changed
+omp-memory outcome test_pass --session sess-1   # objective result, credits what recall showed
+omp-memory calibrate             # Brier and ECE: does 0.8 mean 80%?
 omp-memory maintenance pending                                    # what is quarantined
 ```
 
@@ -303,6 +306,27 @@ m.remember(conn, "FACT", "Install dependencies with uv, not pip",
 hits = m.recall(conn, "install dependencies", limit=3)
 ```
 
+## Evidence you can check
+
+Free-text evidence is a note. Structured evidence is a claim a machine can
+re-check, and only re-checkable evidence keeps an attestation alive:
+
+```json
+{"file": "src/app.py", "sha256": "<hex>"}
+{"commit": "<sha>"}
+{"test_result": 12}
+```
+
+`omp-memory verify` re-reads the file (or asks git, with an argument list and
+no shell), and on a mismatch demotes the record to `claimed`, lowers its
+confidence and, if the target is gone, flags it stale. An attestation also
+ages: after 90 days recall reports `trust=claimed` again.
+
+Calibration is the honest scoreboard for confidence. `omp-memory calibrate`
+bins the confidence the engine claimed at recall time against what actually
+happened afterwards, and prints Brier and ECE plus the sample count per bin;
+below 30 labelled samples it says "insufficient data" instead of a number.
+
 ## Reliability
 
 | Concern | Behavior |
@@ -384,7 +408,7 @@ Updates: `npx honcho-pi@latest update` (keeps the database). Status: `npx honcho
 ## Development
 
 ```bash
-python -m pytest              # 546 tests, no network
+python -m pytest              # 560 tests, no network
 bash bin/clean-code.sh        # quality gate
 bash bin/web-deploy.sh        # build + deploy the web UI
 ```
