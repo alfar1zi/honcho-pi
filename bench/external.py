@@ -158,6 +158,7 @@ def ensure_dataset(path, url, pinned_sha, download=True, timeout=900):
                 "url": url, "pinned_sha256": pinned_sha}
     if not download:
         raise DatasetBlocked(url, path, "file absent and --no-download given")
+    path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
     started = time.time()
     try:
@@ -284,27 +285,6 @@ def fts5_order(conn, texts, query_tokens):
         conn.execute("DROP TABLE temp.q")
 
 
-def doc_sets(per_question):
-    """Build (doc list, gold set) per question from chunked doc records."""
-    out = []
-    for item in per_question:
-        docs = []
-        seen = {}
-        gold = set()
-        for doc_id, text, is_gold in item["docs"]:
-            if doc_id in seen:
-                if is_gold:
-                    gold.add(doc_id)
-                continue
-            seen[doc_id] = len(docs)
-            docs.append((doc_id, text))
-            if is_gold:
-                gold.add(doc_id)
-        out.append({"qid": item["qid"], "query": item["query"],
-                    "docs": docs, "gold": gold, "type": item.get("type", "?")})
-    return out
-
-
 def random_rows(questions):
     rows = []
     for q in questions:
@@ -319,7 +299,7 @@ def random_rows(questions):
 def bm25_rows(questions):
     rows = []
     for q in questions:
-        texts = [text for _, text in q["docs"]]
+        texts = [doc[1] for doc in q["docs"]]
         toks = [tokens(text) for text in texts]
         order = bm25_order(toks, tokens(q["query"]))
         got = [q["docs"][i][0] for i in order]
@@ -332,7 +312,7 @@ def fts5_rows(questions):
     rows = []
     try:
         for q in questions:
-            texts = [text for _, text in q["docs"]]
+            texts = [doc[1] for doc in q["docs"]]
             order = fts5_order(conn, texts, tokens(q["query"]))
             got = [q["docs"][i][0] for i in order]
             rows.append(metric_row(got, q["gold"]))
@@ -444,7 +424,8 @@ def by_type(questions, rows):
 
 
 def run_section_s(data_path, limit, download, verify, db_path, seed):
-    provenance = ensure_dataset(data_path, S_URL, S_SHA256, download=download)
+    provenance = ensure_dataset(data_path, S_URL, S_SHA256 if verify else None,
+                                download=download)
     if verify and provenance["sha256"] != S_SHA256:
         raise DatasetBlocked(S_URL, data_path, "sha256 mismatch")
     started = time.time()
@@ -770,7 +751,7 @@ def main():
     exit_code = 0
     want_s = args.only in ("all", "s")
     want_golden = args.only in ("all", "golden")
-    want_oracle = args.only in ("all", "oracle")
+    want_oracle = args.only == "oracle"
 
     if want_golden:
         try:
@@ -838,7 +819,6 @@ def main():
             exit_code = exit_code or 4
 
     manifest = {
-        "benchmark": "external-memory",
         "git_commit": git_commit(),
         "python": sys.version.split()[0],
         "timestamp": timestamp.isoformat(timespec="seconds"),
@@ -879,12 +859,12 @@ def main():
                 "porter FTS, synonyms, PPR, heat and type prior"),
         },
         "commands": commands,
-        "results": results,
-        "errors": errors,
     }
+    payload = {"benchmark": "external-memory", "manifest": manifest,
+               "results": results, "errors": errors}
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUT_DIR / f"external_{timestamp.strftime('%Y%m%dT%H%M%SZ')}.json"
-    out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"\nresult: {out_path}")
     if errors:
         print("errors: " + json.dumps(errors, sort_keys=True))

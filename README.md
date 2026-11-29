@@ -70,6 +70,25 @@ Works with Claude Code, Codex, Cursor, and any MCP client. The agent gets eight 
 `remember`, `reinforce`, `forget`, `stats`, `maintenance`, `digest`, `handoff`. It uses them on its
 own; you never file anything.
 
+### Agent support
+
+| Agent | Push (memory reaches the model) | Capture (lessons leave the session) | Status |
+|---|---|---|---|
+| omp | auto-recall extension injects 3 records per prompt | watch timer + `learn` ingest | automatic |
+| Claude Code | `SessionStart` hook prints the digest into context | `SessionEnd` hook captures from `transcript_path` | `omp-memory install-hooks` |
+| Codex | pull-only: the agent must call `recall` itself | not implemented | no claim |
+
+```bash
+omp-memory install-hooks --dry-run    # show the settings diff, write nothing
+omp-memory install-hooks              # merge both hooks into ~/.claude/settings.json
+omp-memory install-hooks --uninstall  # restore the file byte-for-byte
+```
+
+Claude Code documents its transcript JSONL as internal and version-dependent,
+so the reader recognises only the two shapes that have stayed stable and
+ignores anything else. The supported contract is the hook payload, not the file
+format.
+
 ### Who may set what
 
 An agent writes **claims**; only you can **attest**. That split is the trust boundary.
@@ -408,7 +427,7 @@ Updates: `npx honcho-pi@latest update` (keeps the database). Status: `npx honcho
 ## Development
 
 ```bash
-python -m pytest              # 560 tests, no network
+python -m pytest              # 567 tests, no network
 bash bin/clean-code.sh        # quality gate
 bash bin/web-deploy.sh        # build + deploy the web UI
 ```

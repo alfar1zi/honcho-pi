@@ -394,7 +394,17 @@ def build_pack(corpus, engine):
     return zlib.compress(payload, 9)
 
 
-def run_size(n, seed, keep_dir=None):
+def run_size(n, seed, keep_dir=None, progress_file=None):
+    def note(stage, **extra):
+        if not progress_file:
+            return
+        try:
+            Path(progress_file).write_text(json.dumps(
+                {"records": n, "stage": stage,
+                 "elapsed": round(time.perf_counter() - level_start, 1), **extra}))
+        except OSError:
+            pass
+
     os.environ.setdefault("OMP_MEMORY_BACKUP_DIR",
                           os.path.join(tempfile.gettempdir(), "scale-backups"))
     if str(SRC) not in sys.path:
@@ -413,6 +423,7 @@ def run_size(n, seed, keep_dir=None):
     queries = build_queries(corpus, 150, seed)
     gen_seconds = time.perf_counter() - level_start
 
+    note("corpus", generated=len(corpus))
     conn = engine.connect(store)
     engine.init_db(conn, store)
 
@@ -434,6 +445,7 @@ def run_size(n, seed, keep_dir=None):
                 session_id=r["session_id"]), load_times)
     load_seconds = sum(load_pack_times or load_times)
 
+    note("load", kind=load_kind, seconds=round(load_seconds, 2))
     rows = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
     fts_rows = conn.execute("SELECT COUNT(*) FROM records_fts").fetchone()[0]
     type_counts = {row[0]: row[1] for row in conn.execute(
@@ -452,6 +464,7 @@ def run_size(n, seed, keep_dir=None):
             "so identity never collides with the loaded corpus" % (i, n),
             source="scale-remember-sample"), remember_times)
 
+    note("remember", samples=len(remember_times))
     recall_times = []
     recall_explain_times = []
     hits = 0
@@ -463,6 +476,7 @@ def run_size(n, seed, keep_dir=None):
         timed(lambda q=query: engine.recall(conn, q, limit=8, full=True, explain=True),
               recall_explain_times)
 
+    note("recall", queries=len(queries))
     digest_times = []
     digest_chars = 0
     for _ in range(20):
@@ -478,12 +492,14 @@ def run_size(n, seed, keep_dir=None):
         moved = timed(lambda now=now: engine.apply_decay(conn, now), decay_times)
         moved_total += len(moved)
 
+    note("digest_and_decay", digest=len(digest_times), decay=len(decay_times))
     pack_times = []
     pack_info = {}
     for i in range(3):
         target = str(root / ("pack-%d.pack" % i))
         pack_info = timed(lambda t=target: engine.export_pack(conn, t), pack_times)
 
+    note("pack_export", runs=len(pack_times))
     unpack_iters = 2 if n <= 10000 else 1
     unpack_times = []
     unpack_info = {}
@@ -504,6 +520,7 @@ def run_size(n, seed, keep_dir=None):
     page_size = conn.execute("PRAGMA page_size").fetchone()[0]
     conn.close()
 
+    note("pack_import", runs=len(unpack_times))
     concurrency = None
     copy_dir = root / "concurrent"
     copy_dir.mkdir(exist_ok=True)
@@ -516,6 +533,7 @@ def run_size(n, seed, keep_dir=None):
     except Exception as exc:  # noqa: BLE001 - report, do not abort the level
         concurrency = {"error": "%s: %s" % (type(exc).__name__, exc)}
 
+    note("concurrency", seconds=(concurrency or {}).get("seconds"))
     startup_import = []
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC)
@@ -535,6 +553,7 @@ def run_size(n, seed, keep_dir=None):
                        env=cli_env, check=True, capture_output=True)
         startup_cli.append(time.perf_counter() - started)
 
+    note("startup")
     peak_rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     elapsed = time.perf_counter() - level_start
 
@@ -599,29 +618,47 @@ def _worker_env():
     return env
 
 
+def _read_progress(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
 def run_child(n, seed, timeout, keep_dir=None):
     out_file = tempfile.NamedTemporaryFile(
         prefix="scale-%d-" % n, suffix=".json", delete=False)
     out_file.close()
+    prog_file = out_file.name + ".progress"
     cmd = [sys.executable, str(Path(__file__).resolve()), "--worker",
-           "--size", str(n), "--seed", str(seed), "--out", out_file.name]
+           "--size", str(n), "--seed", str(seed), "--out", out_file.name,
+           "--progress", prog_file]
     if keep_dir:
         cmd += ["--keep", keep_dir]
     try:
         proc = subprocess.run(cmd, env=_worker_env(), timeout=timeout,
                               capture_output=True, text=True)
         if proc.returncode != 0:
-            return None, "child exited %d: %s" % (
-                proc.returncode, (proc.stderr or "").strip()[-400:])
+            progress = _read_progress(prog_file)
+            return None, ("child exited %d after stage %s: %s" % (
+                proc.returncode,
+                (progress or {}).get("stage", "start"),
+                (proc.stderr or "").strip()[-400:])), progress
         with open(out_file.name, encoding="utf-8") as handle:
-            return json.load(handle), None
+            return json.load(handle), None, None
     except subprocess.TimeoutExpired:
-        return None, "exceeded the %ds budget for this size" % timeout
+        progress = _read_progress(prog_file)
+        stage = (progress or {}).get("stage", "start")
+        elapsed = (progress or {}).get("elapsed", 0)
+        return None, ("stopped at the %ds cap after stage %s (%.0fs)"
+                      % (timeout, stage, elapsed)), progress
     finally:
-        try:
-            os.unlink(out_file.name)
-        except OSError:
-            pass
+        for path in (out_file.name, prog_file):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
 
 def project_seconds(levels, size):
@@ -709,11 +746,12 @@ def main(argv=None):
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--size", type=int, default=0, help=argparse.SUPPRESS)
     parser.add_argument("--out", default="", help=argparse.SUPPRESS)
+    parser.add_argument("--progress", default="", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     if args.worker:
         keep = args.keep or None
-        result = run_size(args.size, args.seed, keep)
+        result = run_size(args.size, args.seed, keep, args.progress or None)
         with open(args.out, "w", encoding="utf-8") as handle:
             json.dump(result, handle)
         print("records=%d elapsed=%.1fs" % (args.size, result["elapsed_seconds"]))
@@ -742,9 +780,13 @@ def main(argv=None):
             continue
         timeout = max(30, int(min(remaining, args.budget)))
         print("running %d records (timeout %ds)..." % (size, timeout), flush=True)
-        result, error = run_child(size, args.seed, timeout, args.keep or None)
+        result, error, progress = run_child(size, args.seed, timeout,
+                                            args.keep or None)
         if result is None:
-            not_measured.append({"records": size, "reason": error})
+            entry = {"records": size, "reason": error}
+            if progress:
+                entry["last_progress"] = progress
+            not_measured.append(entry)
             print("skipped %d records: %s" % (size, error))
             continue
         levels.append(result)

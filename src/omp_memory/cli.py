@@ -652,9 +652,58 @@ def cmd_stats(args) -> int:
     conn = _open()
     try:
         data = db.stats(conn)
+        # Instrumentation the roadmap asks for: if recall is never called, the
+        # memory cannot help, and that has to be visible in a number.
+        data["usage"] = {
+            "recall_events": conn.execute(
+                "SELECT count(*) FROM recall_events").fetchone()[0],
+            "sessions_with_recall": conn.execute(
+                "SELECT count(DISTINCT session_id) FROM recall_events"
+                " WHERE session_id <> ''").fetchone()[0],
+            "outcome_events": conn.execute(
+                "SELECT count(*) FROM outcome_events").fetchone()[0],
+        }
     finally:
         conn.close()
     print(json.dumps(data, indent=2))
+    return 0
+
+
+def cmd_install_hooks(args) -> int:
+    from . import hooks
+    report = hooks.install_claude_code(dry_run=args.dry_run,
+                                       uninstall=args.uninstall)
+    if report.get("error"):
+        print(f"install-hooks: {report['error']}", file=sys.stderr)
+        return 1
+    if args.dry_run:
+        print(f"would {report['plan']} in {report['path']}")
+        if report.get("changed"):
+            print("--- before ---")
+            print(report.get("before") or "(absent)")
+            print("--- after ---")
+            print(report.get("after") or "(absent)")
+        return 0
+    action = "updated" if report["changed"] else "already current"
+    print(f"{report['path']}: {action} ({report['plan']})")
+    return 0
+
+
+def cmd_hook(args) -> int:
+    """Entry point a host calls. Reads JSON on stdin, writes a digest on stdout."""
+    from . import hooks
+    payload = hooks.read_payload()
+    if args.action == "session-start":
+        block = hooks.session_start(payload)
+        if block:
+            print(block)
+        return 0
+    report = hooks.session_end(payload)
+    if report.get("skipped"):
+        print(f"[honcho] {report['skipped']}", file=sys.stderr)
+        return 0
+    print(f"[honcho] captured: {json.dumps({k: report.get(k) for k in
+          ('written', 'staged', 'quarantined')})}", file=sys.stderr)
     return 0
 
 def cmd_digest(args) -> int:
@@ -825,6 +874,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("health", help="health report")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_health)
+
+    p = sub.add_parser("install-hooks", help="wire SessionStart/SessionEnd hooks into an agent")
+    p.add_argument("--agent", default="claude-code", choices=["claude-code"])
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--uninstall", action="store_true")
+    p.set_defaults(func=cmd_install_hooks)
+
+    p = sub.add_parser("hook", help="run one agent hook (reads JSON on stdin)")
+    p.add_argument("action", choices=["session-start", "session-end"])
+    p.set_defaults(func=cmd_hook)
 
     p = sub.add_parser("stats", help="record counts by type")
     p.set_defaults(func=cmd_stats)

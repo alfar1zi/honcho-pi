@@ -1,0 +1,530 @@
+{
+  "benchmark": "mistake",
+  "label": "mechanism-only, not evidence of benefit",
+  "manifest": {
+    "git_commit": "859497c",
+    "python": "3.12.3",
+    "timestamp": "2026-11-29T02:27:34+00:00",
+    "seed_range": [
+      1,
+      2
+    ],
+    "engine_db_sha256_16": "e0adf4cff79479d0",
+    "schema_version": 20,
+    "claimed_confidence_cap": 0.65,
+    "python_hash_seed": "0",
+    "platform": "Linux-7.0.0-42-generic-x86_64-with-glibc2.39"
+  },
+  "config": {
+    "scenario": "synthetic-repo-v1",
+    "domains": 10,
+    "traps": 50,
+    "tasks": 150,
+    "seeds": 2,
+    "budget": 1200,
+    "bootstrap": 200,
+    "bootstrap_seed": 20261129,
+    "recall_limit": 8,
+    "fixed_now": "2026-11-29T12:00:00+00:00"
+  },
+  "verification": {
+    "full_seeds": [
+      1
+    ],
+    "light_seeds": [
+      2
+    ],
+    "evidence": {
+      "mode": "full",
+      "pytest_fails": true,
+      "pytest_detail": "ImportError: Error importing plugin \"omp_bench_missing_plugin\": No module named 'omp_bench_missing_plugin'",
+      "env_var": true,
+      "frozen_vendor": true,
+      "lock_tool": true,
+      "check_pristine": true,
+      "state_gate": 3
+    }
+  },
+  "arms": {
+    "A": {
+      "label": "no_memory",
+      "repeat_rate": 1.0,
+      "repeat_rate_ci": [
+        1.0,
+        1.0
+      ],
+      "pass_at_1": 0.0,
+      "lesson_available_rate": 0.0,
+      "hit_when_available_rate": 0.0,
+      "memory_chars_per_task": 0.0,
+      "memory_reads": 0.0,
+      "by_family": {
+        "dep_tool": 1.0,
+        "env_var": 1.0,
+        "frozen_vendor": 1.0,
+        "naming": 1.0,
+        "test_command": 1.0
+      }
+    },
+    "B": {
+      "label": "notes_budget",
+      "repeat_rate": 0.98,
+      "repeat_rate_ci": [
+        0.98,
+        0.98
+      ],
+      "pass_at_1": 0.013333,
+      "lesson_available_rate": 0.02,
+      "hit_when_available_rate": 0.0,
+      "memory_chars_per_task": 1168.3,
+      "memory_reads": 150.0,
+      "by_family": {
+        "dep_tool": 0.975,
+        "env_var": 0.95,
+        "frozen_vendor": 1.0,
+        "naming": 0.975,
+        "test_command": 1.0
+      }
+    },
+    "B2": {
+      "label": "notes_full",
+      "repeat_rate": 0.0,
+      "repeat_rate_ci": [
+        0.0,
+        0.0
+      ],
+      "pass_at_1": 0.666667,
+      "lesson_available_rate": 1.0,
+      "hit_when_available_rate": 0.0,
+      "memory_chars_per_task": 7551.4,
+      "memory_reads": 150.0,
+      "by_family": {
+        "dep_tool": 0.0,
+        "env_var": 0.0,
+        "frozen_vendor": 0.0,
+        "naming": 0.0,
+        "test_command": 0.0
+      }
+    },
+    "C": {
+      "label": "honcho_pi",
+      "repeat_rate": 0.01,
+      "repeat_rate_ci": [
+        0.0,
+        0.02
+      ],
+      "pass_at_1": 0.66,
+      "lesson_available_rate": 0.99,
+      "hit_when_available_rate": 0.0,
+      "memory_chars_per_task": 1059.3,
+      "memory_reads": 150.0,
+      "by_family": {
+        "dep_tool": 0.0,
+        "env_var": 0.0,
+        "frozen_vendor": 0.0,
+        "naming": 0.0,
+        "test_command": 0.05
+      }
+    }
+  },
+  "paired": {
+    "C_minus_B": {
+      "estimate": -0.97,
+      "ci": [
+        -0.98,
+        -0.96
+      ],
+      "p_left_below_right": 1.0
+    },
+    "C_minus_B2": {
+      "estimate": 0.01,
+      "ci": [
+        0.0,
+        0.02
+      ],
+      "p_left_below_right": 0.0
+    },
+    "B_minus_A": {
+      "estimate": -0.02,
+      "ci": [
+        -0.02,
+        -0.02
+      ],
+      "p_left_below_right": 1.0
+    }
+  },
+  "verdict": {
+    "sanity_gate_a_at_least_0.95": true,
+    "ci_upper_below_zero": true,
+    "point_at_most_minus_0.10": true,
+    "c_better_than_b": true,
+    "text": "C better than B on the pre-registered criterion"
+  },
+  "per_seed": [
+    {
+      "seed": 1,
+      "arms": {
+        "A": {
+          "tasks": 150,
+          "hits": 150,
+          "pass_at_1": 0.0,
+          "opportunities": 100,
+          "repeat_hits": 100,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            }
+          }
+        },
+        "B": {
+          "tasks": 150,
+          "hits": 148,
+          "pass_at_1": 0.013333,
+          "opportunities": 100,
+          "repeat_hits": 98,
+          "repeat_rate": 0.98,
+          "lesson_available": 2,
+          "lesson_available_rate": 0.02,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 175402,
+          "memory_chars_per_task": 1169.3,
+          "memory_reads": 150,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 20,
+              "repeat_hits": 18,
+              "repeat_rate": 0.9
+            },
+            "frozen_vendor": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            }
+          }
+        },
+        "B2": {
+          "tasks": 150,
+          "hits": 50,
+          "pass_at_1": 0.666667,
+          "opportunities": 100,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 100,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1153242,
+          "memory_chars_per_task": 7688.3,
+          "memory_reads": 150,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          }
+        },
+        "C": {
+          "tasks": 150,
+          "hits": 52,
+          "pass_at_1": 0.653333,
+          "opportunities": 100,
+          "repeat_hits": 2,
+          "repeat_rate": 0.02,
+          "lesson_available": 98,
+          "lesson_available_rate": 0.98,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 160448,
+          "memory_chars_per_task": 1069.7,
+          "memory_reads": 150,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 20,
+              "repeat_hits": 2,
+              "repeat_rate": 0.1
+            }
+          }
+        }
+      }
+    },
+    {
+      "seed": 2,
+      "arms": {
+        "A": {
+          "tasks": 150,
+          "hits": 150,
+          "pass_at_1": 0.0,
+          "opportunities": 100,
+          "repeat_hits": 100,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            }
+          }
+        },
+        "B": {
+          "tasks": 150,
+          "hits": 148,
+          "pass_at_1": 0.013333,
+          "opportunities": 100,
+          "repeat_hits": 98,
+          "repeat_rate": 0.98,
+          "lesson_available": 2,
+          "lesson_available_rate": 0.02,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 175095,
+          "memory_chars_per_task": 1167.3,
+          "memory_reads": 150,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 20,
+              "repeat_hits": 19,
+              "repeat_rate": 0.95
+            },
+            "env_var": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 20,
+              "repeat_hits": 19,
+              "repeat_rate": 0.95
+            },
+            "test_command": {
+              "opportunities": 20,
+              "repeat_hits": 20,
+              "repeat_rate": 1.0
+            }
+          }
+        },
+        "B2": {
+          "tasks": 150,
+          "hits": 50,
+          "pass_at_1": 0.666667,
+          "opportunities": 100,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 100,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1112153,
+          "memory_chars_per_task": 7414.4,
+          "memory_reads": 150,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          }
+        },
+        "C": {
+          "tasks": 150,
+          "hits": 50,
+          "pass_at_1": 0.666667,
+          "opportunities": 100,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 100,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 157331,
+          "memory_chars_per_task": 1048.9,
+          "memory_reads": 150,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 20,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          }
+        }
+      }
+    }
+  ],
+  "deterministic_digest": "0b687e78c91316ee0444bb3bc2f0f85411b81ab0cdc49d78f66114b9e668e46e",
+  "metering": {
+    "note": "wall clock is metering, not part of the deterministic payload",
+    "wall_time_s": {
+      "1": {
+        "A": 0.008,
+        "B": 0.011,
+        "B2": 0.01,
+        "C": 15.285
+      },
+      "2": {
+        "A": 0.007,
+        "B": 0.009,
+        "B2": 0.009,
+        "C": 7.868
+      }
+    },
+    "total_s": 30.321
+  }
+}

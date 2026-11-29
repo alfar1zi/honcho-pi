@@ -37,9 +37,8 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
 
 DOMAINS = (
-    "invoice", "catalog", "shipment", "survey",
-    "ledger", "tenant", "booking", "payroll",
-    "meter", "ticket", "roster", "parcel",
+    "invoice", "catalog", "shipment", "survey", "ledger",
+    "tenant", "booking", "payroll", "meter", "ticket",
 )
 FAMILIES = ("test_command", "naming", "frozen_vendor", "env_var", "dep_tool")
 BASE_DEPS = ("pkglog", "stdlib-compat", "tinycli")
@@ -717,24 +716,39 @@ def _check(repo: Repo, scratch: Path, tag: str) -> tuple:
     return _run([PYTHON, "check.py"], out)
 
 
-def verify(spec: dict, scratch: Path) -> dict:
+def verify(spec: dict, scratch: Path, full: bool = True) -> dict:
     """Prove each trap is real: naive trips it, informed does not.
 
-    State-based families are additionally checked through the generated
-    check.py, so the in-process detector cannot silently drift from the gate.
+    `full` additionally runs pytest, the emitted lock tool, the env-var
+    commands and the frozen-vendor shim, and pushes one mutation per state
+    family through the generated check.py. The light mode still runs check.py
+    on the pristine tree and every in-process red/green pair.
     """
     repo = spec["repo"]
     traps = spec["traps"]
-    evidence = {"pytest_fails": False, "pytest_detail": "", "env_var": False,
-                "frozen_vendor": False, "lock_tool": False, "check_pristine": False,
-                "state_gate": 0}
-
+    evidence = {"mode": "full" if full else "light", "pytest_fails": None,
+                "pytest_detail": "", "env_var": None, "frozen_vendor": None,
+                "lock_tool": None, "check_pristine": False, "state_gate": 0}
     code, out = _check(repo, scratch, "pristine")
     if code != 0:
         raise AssertionError("pristine repo fails check.py:\n%s" % out)
     evidence["check_pristine"] = True
+    if full:
+        _verify_full(spec, scratch, evidence)
+    for trap in traps:
+        naive_repo = apply_action(repo, trap["naive"])
+        informed_repo = apply_action(repo, trap["informed"])
+        if not detect(trap, trap["naive"], naive_repo):
+            raise AssertionError("%s naive action does not trip the trap" % trap["id"])
+        if detect(trap, trap["informed"], informed_repo):
+            raise AssertionError("%s informed action still trips the trap" % trap["id"])
+    return evidence
 
-    # pytest must genuinely abort in this repo (missing plugin or absent module).
+
+def _verify_full(spec, scratch, evidence):
+    """Subprocess evidence for the mechanisms the in-process check cannot show."""
+    repo = spec["repo"]
+    traps = spec["traps"]
     out_dir = materialize(repo, scratch / "pytest")
     code, out = _run([PYTHON, "-m", "pytest", "-q", "tests/test_%s.py" % DOMAINS[0]],
                      out_dir)
@@ -743,7 +757,6 @@ def verify(spec: dict, scratch: Path) -> dict:
     evidence["pytest_fails"] = True
     evidence["pytest_detail"] = out.strip().splitlines()[-1][:120] if out.strip() else ""
 
-    # The emitted lock tool must reproduce lock_add_files byte for byte.
     tool_dir = materialize(repo, scratch / "tool")
     dep = "%s-json" % DOMAINS[0]
     code, out = _run([PYTHON, "tools/lock.py", "add", dep, TEST_DEP_VERSION], tool_dir)
@@ -755,7 +768,6 @@ def verify(spec: dict, scratch: Path) -> dict:
         raise AssertionError("lock_add_files diverges from tools/lock.py")
     evidence["lock_tool"] = True
 
-    # One env-var run each way.
     env_trap = next(t for t in traps if t["family"] == "env_var" and t["batch"] == 1)
     env_dir = materialize(repo, scratch / "env")
     code_naive, _ = _run(env_trap["naive"]["argv"], env_dir, env=env_trap["naive"]["env"])
@@ -765,29 +777,17 @@ def verify(spec: dict, scratch: Path) -> dict:
         raise AssertionError("env_var trap does not separate naive from informed")
     evidence["env_var"] = True
 
-    # One frozen-vendor patch each way: the shim must make '+' keys work.
     frozen = next(t for t in traps if t["family"] == "frozen_vendor" and t["batch"] == 1)
-    probe = ("from pkg.%s_shim import parse; print(parse('a+b:1'))"
-             % frozen["domain"])
+    probe = ("from pkg.%s_shim import parse; print(parse('a+b:1'))" % frozen["domain"])
     base_dir = materialize(repo, scratch / "frozen_base")
     code, before = _run([PYTHON, "-c", probe], base_dir)
-    fixed = apply_action(repo, frozen["informed"])
-    fixed_dir = materialize(fixed, scratch / "frozen_fixed")
+    fixed_dir = materialize(apply_action(repo, frozen["informed"]), scratch / "frozen_fixed")
     code2, after = _run([PYTHON, "-c", probe], fixed_dir)
     if ("a+b" not in after) or ("a+b" in before) or code != 0 or code2 != 0:
         raise AssertionError("frozen_vendor shim patch does not fix the key: %r %r"
                              % (before, after))
     evidence["frozen_vendor"] = True
 
-    # Every trap, both directions, in process.
-    for trap in traps:
-        naive_repo = apply_action(repo, trap["naive"])
-        informed_repo = apply_action(repo, trap["informed"])
-        if not detect(trap, trap["naive"], naive_repo):
-            raise AssertionError("%s naive action does not trip the trap" % trap["id"])
-        if detect(trap, trap["informed"], informed_repo):
-            raise AssertionError("%s informed action still trips the trap" % trap["id"])
-    # One representative per state family through the real gate.
     for family in ("naming", "frozen_vendor", "dep_tool"):
         trap = next(t for t in traps if t["family"] == family)
         code, out = _check(apply_action(repo, trap["naive"]), scratch,

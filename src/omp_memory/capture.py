@@ -216,6 +216,30 @@ def latest_session() -> Path | None:
     return max(files, key=lambda p: p.stat().st_mtime)
 
 
+def _normalize_entry(entry: dict) -> dict:
+    """Map another host's transcript line onto this parser's shape.
+
+    Best-effort by design: Claude Code documents its JSONL as internal and
+    version-dependent, so this only recognises the two shapes that have been
+    stable in practice and leaves anything else untouched (and therefore
+    ignored) rather than inventing meaning.
+    """
+    if entry.get("type") == "message":
+        return entry
+    message = entry.get("message")
+    if isinstance(message, dict) and entry.get("type") in ("user", "assistant"):
+        content = message.get("content")
+        role = message.get("role") or entry.get("type")
+        if isinstance(content, list) and content and all(
+                isinstance(b, dict) and b.get("type") == "tool_result"
+                for b in content):
+            role = "toolResult"
+            content = " ".join(str(b.get("content") or "") for b in content
+                               if isinstance(b, dict))
+        return {"type": "message", "message": {"role": role, "content": content}}
+    return entry
+
+
 def _read_entries(path: Path) -> list[dict]:
     out = []
     try:
@@ -225,7 +249,7 @@ def _read_entries(path: Path) -> list[dict]:
                 if not line:
                     continue
                 try:
-                    out.append(json.loads(line))
+                    out.append(_normalize_entry(json.loads(line)))
                 except json.JSONDecodeError:
                     continue
     except OSError:
