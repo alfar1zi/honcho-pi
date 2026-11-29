@@ -1,6 +1,6 @@
 """Local-first SQLite memory for coding agents."""
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 from .db import (
     BACKUP_DIR,
