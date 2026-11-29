@@ -332,6 +332,30 @@ def tool_digest(args: Dict[str, Any], user: str = "") -> str:
         return d["text"]
     return with_conn(user, body)
 
+def tool_handoff(args: Dict[str, Any], user: str = "") -> str:
+    """Pull the working-context brief for one session.
+
+    Pull-only by nature: the host must ask for it. For omp the extension
+    pushes it automatically on a model switch; for every other agent this tool
+    is the only way to get the same brief, so it accepts the session file the
+    host knows about and falls back to the newest one.
+    """
+    from . import handoff as _handoff
+
+    session = str(args.get("session") or "").strip()
+    budget = int(_as_float(args.get("chars"), _handoff.DEFAULT_CHARS))
+    try:
+        result = _handoff.build(budget, session or None)
+    except Exception as exc:  # a brief failure must not kill the tool call
+        return f"handoff: {exc}"
+    if result.get("error"):
+        return f"handoff: {result['error']}"
+    text = (result.get("text") or "").strip()
+    if not text:
+        return "handoff: no evidence in that session yet"
+    return text
+
+
 def tool_remember(args: Dict[str, Any], user: str = "") -> str:
     def body(conn):
         content = _neutralize_fence(str(args.get("content") or "").strip())
@@ -720,6 +744,30 @@ TOOLS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "handoff",
+        "description": (
+            "Return the working-context brief for a session: the operator's "
+            "verbatim requests, decisions from memory, observed failures and "
+            "files touched, assembled from the transcript rather than "
+            "paraphrased. Call it after a model switch or when resuming."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "session": {
+                    "type": "string",
+                    "description": (
+                        "Session transcript path. Omit to use the newest one."
+                    ),
+                },
+                "chars": {
+                    "type": "integer",
+                    "description": "Character budget for the brief.",
+                },
+            },
+        },
+    },
 ]
 
 _HANDLERS: Dict[str, Any] = {
@@ -730,6 +778,7 @@ _HANDLERS: Dict[str, Any] = {
     "maintenance": tool_maintenance,
     "stats": tool_stats,
     "digest": tool_digest,
+    "handoff": tool_handoff,
 }
 
 

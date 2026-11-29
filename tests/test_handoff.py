@@ -178,3 +178,17 @@ def test_detect_uses_the_named_session(handoff, tmp_path):
     a = _session_file(tmp_path / "sessA.jsonl", "SESSION-A-MARKER")
     result = mod.detect(session_path=a)
     assert result["session"] == str(a)
+
+
+def test_mcp_handoff_tool_returns_the_brief(handoff, tmp_path):
+    """The README advertises a pull-only handoff tool; this is it. An agent
+    without the omp extension has no other way to get the brief."""
+    from omp_memory import mcp
+    mod, _ = handoff
+    path = _session_file(tmp_path / "sessH.jsonl", "SESSION-H-MARKER")
+    out = mcp.tool_handoff({"session": str(path)})
+    assert "SESSION-H-MARKER" in out
+    assert "HANDOFF" in out
+    assert "handoff:" not in out.splitlines()[0]
+    missing = mcp.tool_handoff({"session": str(tmp_path / "nope.jsonl")})
+    assert missing.startswith("handoff:")

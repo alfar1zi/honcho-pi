@@ -88,7 +88,8 @@ def test_handshake_and_tool_list(server):
 
     tools = server.request("tools/list")["result"]["tools"]
     assert [t["name"] for t in tools] == ["recall", "remember", "reinforce",
-                                          "forget", "stats", "maintenance", "digest"]
+                                          "forget", "stats", "maintenance",
+                                          "digest", "handoff"]
 
 
 def test_remember_recall_round_trip(server):

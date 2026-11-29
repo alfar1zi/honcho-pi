@@ -310,15 +310,16 @@ Two things make it automatic:
    touched. No model paraphrase. Role-filtered so retry-fallback hops
    (`role != "default"`) are not counted as switches - omp's own
    `lastModelChangeRole(skipEphemeral)` skips the same rows.
-2. **An extension that delivers it** (`~/.omp/agent/extensions/omp-handoff.ts`)
-   on `before_agent_start`, by comparing `ctx.model` with the last model it
-   wrote to a state file. Verified API shape: `BeforeAgentStartEventResult`
-   has exactly `message` and `systemPrompt`; `additionalContext` is **not** a
-   field and is silently ignored.
+2. **An extension that delivers it** (`extensions/omp-handoff.ts` in this
+   repo, symlinked into the profile) on `before_agent_start`, by comparing
+   `ctx.model` with the last model that session wrote to a state file.
+   Verified API shape: `BeforeAgentStartEventResult` has exactly `message`
+   and `systemPrompt`; `additionalContext` is **not** a field and is silently
+   ignored.
 
-Guards learned from the real transcript: a 120 s debounce (one observed
-flip-flop was 0.3 minutes apart), one brief per switch key, and a 400-char
-minimum so an almost-empty session does not inject noise. The injected text
+Guards learned from the real transcript: a 20 s debounce (one observed
+flip-flop was 0.3 minutes apart), one brief per switch key and session, and
+a 400-char minimum so an almost-empty session does not inject noise. The injected text
 is wrapped in `BEGIN/END HANDOFF EVIDENCE` markers and labelled data, because
 a model given an unmarked block will happily invent its contents.
 
