@@ -259,12 +259,14 @@ oracle, 428 scored questions: evidence retrieval R@5 **0.9556**, hit@1 **0.6285*
 every category >= 0.93 R@5. `--expand 5` lifts R@5 to **0.9836** (hit@1 unchanged,
 cost unchanged) because the gold turn is often adjacent to a hit rather than the
 hit itself. LoCoMo (1,977 QA, per-turn gold), measured through
-`recall()` which is what the MCP server serves: hit@1 **0.2630**, R@10
-**0.5878**; the same probe run through `search()` (lexical only) gives 0.3647 and
-0.5190, and `--expand 5` lifts the pair to 0.3799/0.7714 at window level. LoCoMo
-is near the lexical ceiling: on the sampled failing question the gold turn and
-all three turns that beat it share exactly 4 of 9 query tokens. This measures
-**evidence retrieval**, not QA accuracy or F1; no vendor comparison is implied.
+`recall()` which is what the MCP server serves: hit@1 **0.2934**, R@10
+**0.5878**; the same probe run through `search()` (lexical only) gives **0.3647**
+and 0.5190. The gap is real and open: `search()` orders by bm25 while `recall()`
+scores a matched-term fraction, so they disagree about which single row is best.
+Forcing `recall()` to lead with the bm25 row was measured at 0.3060 and then
+rejected, because it returned `limit+1` rows and put a superseded, stale,
+unverified record above its attested replacement. This measures **evidence
+retrieval**, not QA accuracy or F1; no vendor comparison is implied.
 
 **Internal, self-referential** (`bench/RESULTS.md`, pinned synthetic corpus):
 update-correctness 4/4, freshness ~8ms, R@5=1.0 saturated -- useful for
@@ -369,9 +371,11 @@ sound: `never_retrieved` (share of records recall has never returned),
 decomposition per hit:
 
 ```json
-{"terms": {"lexical": 0.682583, "heat": 0.124067, "type_prior": 0.05, "ppr": 0.1},
- "total": 0.95665,
- "heat_parts": {"confidence": 0.55, "recency": 0.995076, "reinforcement": 0.0}}
+{"terms": {"lexical": 0.44, "heat": 0.04585, "type_prior": 0.05, "ppr": 0.05,
+           "cue": 0.0, "boost": 0.0, "penalty": -0.0},
+ "total": 0.58585,
+ "heat_parts": {"confidence": 0.9, "recency": 1.0, "reinforcement": 0.0,
+                "successes": 0, "age_days": 0.0}}
 ```
 
 The terms are the weighted values the ranker summed, so they add up to the

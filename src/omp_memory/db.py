@@ -131,11 +131,11 @@ RIF_MIN_CONFIDENCE = 0.7
 RETRIEVAL_WINDOW_DAYS = 7
 RETRIEVALS_FOR_CONSOLIDATION = 3
 CONSOLIDATE_GAIN = 0.05
-# Abstention (Chen & Liu 2018, "Recall Is Not What You Need"): a reranked
-# score below this floor means nothing in the pool actually answers the
-# query; the caller gets abstained=True instead of a confident-looking
-# list of near-misses.
-ABSTAIN_SCORE = 0.5
+# Abstention (Chen & Liu 2018, "Recall Is Not What You Need"): if no candidate
+# in the pool contains a single query term, nothing answers it and the caller
+# gets abstained=True instead of a confident-looking list of near-misses. The
+# rule is "at least one term matched", which does not depend on query length.
+ABSTAIN_SCORE = 1
 FORGET_FLOOR_SLACK = 0.01
 FORGET_MIN_AGE_DAYS = 180
 FORGET_WINDOW_DAYS = 365
@@ -241,7 +241,11 @@ SCHEMA_VERSION = 20
 # facts; confidence is already inside heat, so it gets no second term.
 # Type prior is small (0.05) so trusted kinds (RULE, FACT) outrank INFERENCE
 # without overriding topical relevance.
-RECALL_WEIGHTS = {"lexical": 0.70, "heat": 0.25, "type_prior": 0.05}
+# Lexical dominates by design: on LoCoMo, recall() used to rank BELOW plain
+# search() on hit@1 (0.274 vs 0.365) because a 0.25 heat weight could outvote a
+# real lexical difference. Lifecycle is now a small tiebreaker over lexical,
+# which is what the measurement asked for.
+RECALL_WEIGHTS = {"lexical": 0.88, "heat": 0.07, "type_prior": 0.05}
 TYPE_PRIOR = {
     "RULE": 1.0,
     "FACT": 1.0,
@@ -2887,6 +2891,21 @@ def search(conn: sqlite3.Connection, query: str, limit: int = 20, rtype: str = N
 BM25_CEILING = 10.0
 
 
+def _stem_overlap(query: str, row: dict) -> int:
+    """Query terms this row actually contains, stemmed on both sides.
+
+    Used for candidates whose lexical score arrived as 0 even though a lexical
+    search returned them: on LongMemEval-S a gold ranked 6th by search() then
+    got lexical 0.0 in the rerank, so the associative bonus could lift decoys
+    above it. A row the search returned matched something; this recovers what.
+    """
+    q = {_stem(w) for w in _tokens(query)}
+    row_tokens = {_stem(w) for w in _tokens(" ".join(
+        (row.get("content") or "", row.get("evidence") or "",
+         row.get("tags") or "")))}
+    return len(q & row_tokens)
+
+
 def _absolute_lexical(candidates: list) -> dict:
     """Lexical strength on a fixed [0, 1] scale, keyed by record id.
 
@@ -2992,6 +3011,13 @@ def _ppr_expand(conn: sqlite3.Connection, seeds: list, all_rows: list,
 
 
 PPR_WEIGHT = 0.10
+# Ablation switches. The roadmap asks for per-mechanism numbers, and a switch
+# is the only way to attribute a metric to a mechanism without editing code
+# between runs.
+PPR_ENABLED = os.environ.get("OMP_RECALL_PPR", "1").strip().lower() not in (
+    "0", "false", "off", "no")
+MMR_ENABLED = os.environ.get("OMP_RECALL_MMR", "1").strip().lower() not in (
+    "0", "false", "off", "no")
 
 
 def _ppr_bonus(conn: sqlite3.Connection, seeds: list, all_rows: list) -> dict:
@@ -3095,11 +3121,20 @@ def recall(conn: sqlite3.Connection, query: str, limit: int = 8, full: bool = Fa
                         about_peer=about_peer, as_of=as_of)
     if not candidates:
         return []
+    for cand in candidates:
+        if not cand.get("matched_terms"):
+            # A pooled row with no recorded overlap still matched something,
+            # or search() would not have returned it. Recover the real count
+            # so the lexical term cannot be zero for a genuine hit.
+            # query_terms is shared by the whole pool on purpose (see
+            # _absolute_lexical); rewriting it per row would let one candidate
+            # change every other row's fraction.
+            cand["matched_terms"] = _stem_overlap(query, cand)
     lexicals = _absolute_lexical(candidates)
     # Associative expansion (HippoRAG): spread seed mass over the term graph
     # so a record that shares rare terms with several hits ranks above one
     # that matched a single common word. Bounded bonus, lexical still leads.
-    ppr = _ppr_bonus(conn, candidates[:limit], candidates)
+    ppr = _ppr_bonus(conn, candidates[:limit], candidates) if PPR_ENABLED else {}
 
     # Cue triggering (Rummel & Kvavilashvili 2023): a query that carries an
     # INTENT's cue is the cue's appearance in the environment, so the intent
@@ -3133,9 +3168,6 @@ def recall(conn: sqlite3.Connection, query: str, limit: int = 8, full: bool = Fa
         heat = parts["heat"]
         lexical = lexicals[cand["id"]]
         prior = TYPE_PRIOR.get(cand.get("type"), 0.0)
-        base = (RECALL_WEIGHTS["lexical"] * lexical
-                + RECALL_WEIGHTS["heat"] * heat
-                + RECALL_WEIGHTS["type_prior"] * prior)
         superseded = bool(cand.get("superseded_by"))
         penalty = SUPERSEDED_PENALTY if superseded else 0.0
         if cand.get("stale"):
@@ -3146,7 +3178,10 @@ def recall(conn: sqlite3.Connection, query: str, limit: int = 8, full: bool = Fa
             penalty += PROVENANCE_PENALTY
         boost = SUPERSEDED_BOOST if cand["id"] in chain_heads else 0.0
         bonus = cue_bonus.get(cand["id"], 0.0)
-        assoc = ppr.get(cand["id"], 0.0)
+        assoc = ppr.get(cand["id"], 0.0) * lexical
+        base = (RECALL_WEIGHTS["lexical"] * lexical
+                + RECALL_WEIGHTS["heat"] * heat
+                + RECALL_WEIGHTS["type_prior"] * prior)
         score = round(max(0.0, base + bonus + boost - penalty + assoc), 6)
         # Explainability: every term above is already computed and then
         # discarded. Keeping the decomposition costs one tuple slot and makes
@@ -3176,7 +3211,7 @@ def recall(conn: sqlite3.Connection, query: str, limit: int = 8, full: bool = Fa
         )
 
     scored.sort(key=_sort_key)
-    top = _mmr_select(scored, limit)
+    top = _mmr_select(scored, limit) if MMR_ENABLED else scored[:limit]
     if exclude:
         # Cross-prompt diversity: a record already shown for the previous
         # prompt is usually the same generic lesson winning again (measured:
@@ -3185,7 +3220,15 @@ def recall(conn: sqlite3.Connection, query: str, limit: int = 8, full: bool = Fa
         # prompt reaches different memory instead of repeating the same three.
         skip = set(exclude)
         top = [item for item in top if item[0]["id"] not in skip] or top
-    abstained = bool(top) and top[0][5] < ABSTAIN_SCORE
+    # Abstention asks whether anything matched the query, not whether the
+    # first-ordered item scored well: reordering for diversity, or a weight
+    # change, must not turn a good pool into a refusal.
+    # Abstain when no candidate contains a single query term. A fraction floor
+    # depended on how many words the caller typed (1 of 2 matched = 0.33, 1 of
+    # 3 = 0.25), so the same evidence answered or refused by word count.
+    abstained = (bool(scored)
+                 and max((item[0].get("matched_terms") or 0)
+                         for item in scored) < 1)
 
     out = []
     if full:

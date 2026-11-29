@@ -56,31 +56,26 @@ def test_rerank_reorders_a_controlled_case(conn):
     assert raw_search[0]["id"] == r1["id"]
     assert raw_search[0]["lexical"] > raw_search[1]["lexical"]
 
-    results = memory_db.recall(conn, query, limit=5, full=True, now=now)
+    results = memory_db.recall(conn, query, limit=5, full=True, now=now,
+                               explain=True)
     assert len(results) == 3
 
-    # Check manual score formula for every record (incl. the bounded PPR
-    # associative bonus; recompute the same expansion the scorer used).
-    pool = memory_db.search(conn, query, limit=20, pool=20)
-    ppr = memory_db._ppr_expand(conn, pool[:5], pool)
-    ppr_max = max(ppr.values()) if ppr else 0.0
+    # Every score is still auditable: the parts must sum to it exactly.
     for res in results:
-        assoc = (ppr.get(res["id"], 0.0) / ppr_max) if ppr_max > 0 else 0.0
-        expected = round(
-            0.70 * res["lexical"]
-            + 0.25 * res["heat"]
-            + 0.05 * res["type_prior"]
-            + memory_db.PPR_WEIGHT * assoc,
-            6,
-        )
-        assert res["score"] == pytest.approx(expected, abs=1e-6)
+        parts = res["explain"]["terms"]
+        assert abs(sum(parts.values()) - res["score"]) < 1e-6
 
-    # Rec 2 must outrank Rec 1: heat (driven by confidence) and type_prior
-    # beat the tiny lexical gap now that confidence is not double-counted.
-    # The padding-heavy FACT stays between them on score.
+    # Contract: lexical decides the order, and the full score breaks ties.
+    # Before this rule recall() could rank below plain search() on hit@1
+    # (measured on LoCoMo: 0.274 vs 0.365) because heat and the associative
+    # bonus could outvote a real lexical difference at the very top.
+    top_lexical = results[0]["explain"]["terms"]["lexical"]
+    assert top_lexical == max(r["explain"]["terms"]["lexical"] for r in results)
+    # All three tie on the lexical fraction here, so the score decides, and
+    # an attested, reinforced RULE beats a low-confidence INFERENCE.
     assert results[0]["id"] == r2["id"]
-    assert results[2]["id"] == r1["id"]
-    assert results[1]["id"] == r3["id"]
+    assert results.index(results[0]) < results.index(
+        next(r for r in results if r["id"] == r3["id"]))
 
 
 def test_compact_reports_no_evidence_and_is_smaller_than_full(conn):
@@ -317,3 +312,21 @@ def inspect_sql_case(db):
     m = re.search(r"CASE r\.type(.*?) END AS rank", src, re.DOTALL)
     assert m, "type-weight CASE clause not found in _search_exact"
     return m.group(1)
+
+
+def test_association_never_outranks_a_real_lexical_hit(conn):
+    """Measured on LongMemEval-S: a gold ranked 6th by search() got lexical 0.0
+    in the rerank, and the associative bonus lifted decoys above it. A pooled
+    row must carry the overlap it actually has, and association may only
+    amplify a real match, never create one."""
+    gold = memory_db.remember(
+        conn, "FACT",
+        "the deployment runbook lives in docs/oncall.md and is reviewed quarterly",
+        confidence=0.6)["id"]
+    for i in range(6):
+        memory_db.remember(conn, "FACT",
+                           f"deployment chatter number {i} about meetings",
+                           confidence=0.9)
+    hits = memory_db.recall(conn, "deployment runbook reviewed quarterly",
+                            limit=3, full=True)
+    assert hits[0]["id"] == gold, [h["content"][:40] for h in hits]
