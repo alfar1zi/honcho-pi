@@ -208,3 +208,46 @@ def test_stale_schema_rejects_page_corruption(tmp_path, monkeypatch):
     mcp._local.conns[key] = corrupted
     c2 = mcp.get_conn()
     assert c2 is corrupted  # same handle kept: corruption is not staleness
+
+
+def test_benchmark_summary_matches_the_artifacts():
+    """Every artifact named in bench/SUMMARY.md must exist, and the file must
+    be exactly what render.py produces. A stale table is worse than none."""
+    import pathlib
+    import re
+    import subprocess
+    import sys
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    summary = root / "bench" / "SUMMARY.md"
+    if not summary.is_file():
+        subprocess.run([sys.executable, str(root / "bench" / "render.py")],
+                       check=True, capture_output=True)
+    result = subprocess.run(
+        [sys.executable, str(root / "bench" / "render.py"), "--check"],
+        capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    for name in re.findall(r"bench/out/([A-Za-z0-9_.\-]+\.json)",
+                           summary.read_text(encoding="utf-8")):
+        assert (root / "bench" / "out" / name).is_file(), name
+
+
+def test_doctor_reports_a_healthy_store(tmp_path):
+    import json
+    import pathlib
+    import subprocess
+    import sys
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    env = {"OMP_MEMORY_DB": str(tmp_path / "doc.db"), "PATH": "/usr/bin:/bin",
+           "PYTHONPATH": str(root / "src")}
+    result = subprocess.run(
+        [sys.executable, "-m", "omp_memory", "doctor", "--json"],
+        capture_output=True, text=True, env=env, cwd=str(root))
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert report["fts5_available"] is True
+    assert report["fts_in_sync"] is True
+    assert report["quick_check"] is True
+    assert report["db_private"] is True, "the store must not be world-readable"
+    assert report["schema_version"] >= 20

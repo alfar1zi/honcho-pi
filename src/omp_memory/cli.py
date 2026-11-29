@@ -669,6 +669,71 @@ def cmd_stats(args) -> int:
     return 0
 
 
+def cmd_doctor(args) -> int:
+    """One command that answers 'is this installation healthy'."""
+    import sqlite3
+    from . import __version__
+    report = {"package_version": __version__,
+              "python": sys.version.split()[0],
+              "sqlite": sqlite3.sqlite_version}
+    conn = None
+    try:
+        conn = db.connect()
+        db.init_db(conn)
+        path = Path(db.DB_PATH)
+        report["db_path"] = str(path)
+        report["db_exists"] = path.is_file()
+        report["schema_version"] = conn.execute(
+            "SELECT version FROM schema_version").fetchone()[0]
+        report["records"] = conn.execute("SELECT count(*) FROM records").fetchone()[0]
+        report["fts_rows"] = conn.execute(
+            "SELECT count(*) FROM records_fts").fetchone()[0]
+        report["fts_in_sync"] = report["fts_rows"] == report["records"]
+        report["quick_check"] = db.quick_check(conn)
+        if path.is_file():
+            mode = path.stat().st_mode & 0o777
+            report["db_mode"] = oct(mode)
+            report["db_private"] = mode & 0o077 == 0
+    except Exception as exc:  # doctor reports, it does not crash
+        report["error"] = str(exc)
+    finally:
+        if conn is not None:
+            conn.close()
+    try:
+        report["disk_free_mb"] = shutil.disk_usage(
+            str(Path(db.DB_PATH).parent)).free // (1024 * 1024)
+    except OSError:
+        report["disk_free_mb"] = None
+    from . import hooks
+    settings = hooks.settings_path()
+    report["agent_hooks"] = {"settings": str(settings),
+                             "installed": settings.is_file()
+                             and "session-start" in settings.read_text(
+                                 encoding="utf-8", errors="replace")}
+    fts_ok = True
+    try:
+        probe = sqlite3.connect(":memory:")
+        probe.execute("CREATE VIRTUAL TABLE t USING fts5(x)")
+        probe.close()
+    except sqlite3.OperationalError:
+        fts_ok = False
+    report["fts5_available"] = fts_ok
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        for key in ("package_version", "python", "sqlite", "fts5_available",
+                    "db_path", "db_mode", "db_private", "schema_version",
+                    "records", "fts_rows", "fts_in_sync", "quick_check",
+                    "disk_free_mb"):
+            print(f"{key:16s} {report.get(key)}")
+        hooks_info = report.get("agent_hooks", {})
+        print(f"{'agent_hooks':16s} {hooks_info.get('installed')} "
+              f"({hooks_info.get('settings')})")
+        if report.get("error"):
+            print(f"{'error':16s} {report['error']}")
+    return 0 if report.get("quick_check") and not report.get("error") else 1
+
+
 def cmd_install_hooks(args) -> int:
     from . import hooks
     report = hooks.install_claude_code(dry_run=args.dry_run,
@@ -874,6 +939,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("health", help="health report")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_health)
+
+    p = sub.add_parser("doctor", help="installation health: versions, DB, FTS, hooks")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_doctor)
 
     p = sub.add_parser("install-hooks", help="wire SessionStart/SessionEnd hooks into an agent")
     p.add_argument("--agent", default="claude-code", choices=["claude-code"])

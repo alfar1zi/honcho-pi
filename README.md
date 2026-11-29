@@ -112,6 +112,7 @@ omp-memory attest <id> --evidence "checked against the runbook"   # claim -> att
 omp-memory verify                # re-check structured evidence, demote what changed
 omp-memory outcome test_pass --session sess-1   # objective result, credits what recall showed
 omp-memory calibrate             # Brier and ECE: does 0.8 mean 80%?
+omp-memory doctor                # versions, DB mode, FTS sync, hook state
 omp-memory maintenance pending                                    # what is quarantined
 ```
 
@@ -431,7 +432,7 @@ Updates: `npx honcho-pi@latest update` (keeps the database). Status: `npx honcho
 ## Development
 
 ```bash
-python -m pytest              # 568 tests, no network
+python -m pytest              # 570 tests, no network
 bash bin/clean-code.sh        # quality gate
 bash bin/web-deploy.sh        # build + deploy the web UI
 ```

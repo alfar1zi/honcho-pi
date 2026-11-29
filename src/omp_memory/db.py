@@ -602,6 +602,14 @@ def connect(db_path: str | None = None) -> sqlite3.Connection:
     db_path = db_path or os.environ.get("OMP_MEMORY_DB", DB_PATH)
     ensure_dirs()
     conn = sqlite3.connect(db_path, timeout=BUSY_TIMEOUT_MS / 1000.0)
+    # The store holds everything the agent learned, including whatever a
+    # transcript leaked. Create it private; a world-readable memory file is one
+    # `cat` away for any other local user. Best-effort: a filesystem that does
+    # not support chmod must not stop the engine from opening.
+    try:
+        os.chmod(db_path, 0o600)
+    except OSError:
+        pass
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
