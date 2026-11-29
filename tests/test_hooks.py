@@ -1,6 +1,7 @@
 """Agent hooks: install/merge/uninstall, push digest, capture on session end."""
 import io
 import json
+import pathlib
 
 import pytest
 
@@ -104,3 +105,63 @@ def test_read_payload_tolerates_garbage():
     assert hooks.read_payload(io.StringIO("")) == {}
     assert hooks.read_payload(io.StringIO("not json")) == {}
     assert hooks.read_payload(io.StringIO('{"a": 1}')) == {"a": 1}
+
+
+# --- extension linker -------------------------------------------------------
+# omp loads extensions from <profile>/agent/extensions and follows symlinks
+# (verified against the host: it loaded the target and reported the repo path).
+# The real files live in this repo, so the profile holds links.
+
+def _run_linker(dest, *args):
+    import subprocess
+    root = pathlib.Path(__file__).resolve().parent.parent
+    env = {"OMP_EXT_DIR": str(dest), "PATH": "/usr/bin:/bin"}
+    return subprocess.run(
+        ["sh", str(root / "bin" / "link-extensions.sh"), *args],
+        capture_output=True, text=True, env=env)
+
+
+def test_linker_creates_links_into_the_profile(tmp_path):
+    dest = tmp_path / "extensions"
+    result = _run_linker(dest)
+    assert result.returncode == 0, result.stderr
+    links = sorted(p.name for p in dest.iterdir())
+    assert "omp-handoff.ts" in links and "omp-auto-recall.ts" in links
+    for name in links:
+        target = dest / name
+        assert target.is_symlink(), f"{name} must be a symlink"
+        assert target.resolve().is_file(), f"{name} must resolve to a real file"
+        assert "honcho-pi" in str(target.resolve()), "must point into the repo"
+
+
+def test_linker_is_idempotent(tmp_path):
+    dest = tmp_path / "extensions"
+    assert _run_linker(dest).returncode == 0
+    second = _run_linker(dest)
+    assert second.returncode == 0
+    assert second.stdout.count("ok") >= 2
+
+
+def test_linker_refuses_to_clobber_a_real_file(tmp_path):
+    dest = tmp_path / "extensions"
+    dest.mkdir(parents=True)
+    real = dest / "omp-handoff.ts"
+    real.write_text("// local edit, not a symlink\n")
+    result = _run_linker(dest)
+    assert result.returncode == 1
+    assert "REFUSED" in result.stderr
+    assert not real.is_symlink()
+    assert real.read_text() == "// local edit, not a symlink\n"
+
+
+def test_linker_force_replaces_and_backs_up(tmp_path):
+    dest = tmp_path / "extensions"
+    dest.mkdir(parents=True)
+    real = dest / "omp-handoff.ts"
+    real.write_text("// local edit\n")
+    result = _run_linker(dest, "--force")
+    assert result.returncode == 0
+    assert real.is_symlink()
+    backups = list(dest.glob("omp-handoff.ts.bak.*"))
+    assert backups, "the replaced file must be kept"
+    assert backups[0].read_text() == "// local edit\n"

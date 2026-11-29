@@ -70,6 +70,22 @@ Works with Claude Code, Codex, Cursor, and any MCP client. The agent gets eight 
 `remember`, `reinforce`, `forget`, `stats`, `maintenance`, `digest`, `handoff`. It uses them on its
 own; you never file anything.
 
+### Extensions live here
+
+The omp extensions (`extensions/omp-handoff.ts`, `extensions/omp-auto-recall.ts`)
+are versioned in this repo. The profile directory holds symlinks to them, and
+omp follows those symlinks -- verified by loading the host and reading the
+resolved `import.meta.url`, which points back into the repo:
+
+```bash
+bin/link-extensions.sh            # create/refresh the links (idempotent)
+bin/link-extensions.sh --force    # replace a real file, keeping a .bak copy
+```
+
+A rebuilt profile only needs that script run once. Setting `OMP_EXT_TRACE` to a
+file makes each extension append a line when it loads, which is the only
+reliable way to tell "loaded" from "silently skipped".
+
 ### Agent support
 
 | Agent | Push (memory reaches the model) | Capture (lessons leave the session) | Status |
@@ -432,7 +448,7 @@ Updates: `npx honcho-pi@latest update` (keeps the database). Status: `npx honcho
 ## Development
 
 ```bash
-python -m pytest              # 573 tests, no network
+python -m pytest              # 577 tests, no network
 bash bin/clean-code.sh        # quality gate
 bash bin/web-deploy.sh        # build + deploy the web UI
 ```
