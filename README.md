@@ -431,7 +431,7 @@ Updates: `npx honcho-pi@latest update` (keeps the database). Status: `npx honcho
 ## Development
 
 ```bash
-python -m pytest              # 567 tests, no network
+python -m pytest              # 568 tests, no network
 bash bin/clean-code.sh        # quality gate
 bash bin/web-deploy.sh        # build + deploy the web UI
 ```

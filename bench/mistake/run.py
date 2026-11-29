@@ -1,7 +1,8 @@
 """Repeated-mistake benchmark: no memory vs notes vs honcho-pi.
 
-A scripted agent (no LLM) solves 150 tasks over a generated repo with 50 traps.
-A trap hit in a later task is a repeated mistake. Arms are paired by seed.
+A scripted agent (no LLM) solves the generated task sequence (60 traps, 180
+tasks) over a synthetic repo. A trap hit in a later task is a repeated mistake.
+Arms are paired by seed.
 
 PRE-REGISTERED in bench/RESULTS.md before the first 20-seed run: C is declared
 better than B only if the 95 percent bootstrap CI upper bound of (C - B) in
@@ -105,7 +106,7 @@ def git_commit():
 
 def engine_sha():
     try:
-        return hashlib.sha256((SRC / "omp_memory" / "db.py").read_bytes()).hexdigest()[:16]
+        return hashlib.sha256((SRC / "omp_memory" / "db.py").read_bytes()).hexdigest()
     except OSError:
         return None
 
@@ -147,6 +148,8 @@ def main(argv=None):
         parser.error("--seeds must be at least 2 to form an interval")
 
     seeds = list(range(1, args.seeds + 1))
+    engine_hash = engine_sha()
+    commit = git_commit()
     rng = random.Random(BOOTSTRAP_SEED)
     started = time.perf_counter()
     per_seed = []
@@ -163,6 +166,7 @@ def main(argv=None):
             verification["evidence"] = evidence
         else:
             verification["light_seeds"].append(seed)
+        verification["light_seeds_passed"] = True
         arms = {}
         wall = {}
         for memory in build_arms(seed, args.budget):
@@ -257,16 +261,24 @@ def main(argv=None):
            aggregate["C"]["by_family"][family])
         for family in sorted(aggregate["A"]["by_family"])))
 
+    if engine_sha() != engine_hash:
+        print("ABORT: src/omp_memory/db.py changed during the run; result discarded",
+              file=sys.stderr)
+        return 2
     timestamp = datetime.now(timezone.utc)
     payload = {
         "benchmark": "mistake",
         "label": "mechanism-only, not evidence of benefit",
         "manifest": {
-            "git_commit": git_commit(),
+            "git_commit": commit,
             "python": sys.version.split()[0],
             "timestamp": timestamp.isoformat(timespec="seconds"),
             "seed_range": [seeds[0], seeds[-1]],
-            "engine_db_sha256_16": engine_sha(),
+            "engine_db_sha256": engine_hash,
+            "engine_db_sha256_16": (engine_hash or "")[:16],
+            "recall_weights": getattr(engine, "RECALL_WEIGHTS", None),
+            "recall_env_switches": {name: os.environ.get(name, "")
+                                    for name in ("OMP_RECALL_PPR", "OMP_RECALL_MMR")},
             "schema_version": getattr(engine, "SCHEMA_VERSION", None),
             "claimed_confidence_cap": getattr(engine, "CLAIMED_CONFIDENCE_CAP", None),
             "python_hash_seed": os.environ.get("PYTHONHASHSEED"),

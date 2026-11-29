@@ -1,0 +1,6408 @@
+{
+  "benchmark": "mistake",
+  "label": "mechanism-only, not evidence of benefit",
+  "manifest": {
+    "git_commit": "2bea5a2",
+    "python": "3.12.3",
+    "timestamp": "2026-11-29T03:58:16+00:00",
+    "seed_range": [
+      1,
+      20
+    ],
+    "engine_db_sha256": "c1f18b080b2f8a183846ab99cb216d0804f8d4ee9fd4db6edd5c2662eb12f224",
+    "engine_db_sha256_16": "c1f18b080b2f8a18",
+    "recall_weights": {
+      "lexical": 0.88,
+      "heat": 0.07,
+      "type_prior": 0.05
+    },
+    "recall_env_switches": {
+      "OMP_RECALL_PPR": "",
+      "OMP_RECALL_MMR": ""
+    },
+    "schema_version": 20,
+    "claimed_confidence_cap": 0.65,
+    "python_hash_seed": "0",
+    "platform": "Linux-7.0.0-42-generic-x86_64-with-glibc2.39"
+  },
+  "config": {
+    "scenario": "synthetic-repo-v1",
+    "domains": 12,
+    "traps": 60,
+    "tasks": 180,
+    "seeds": 20,
+    "budget": 1200,
+    "bootstrap": 10000,
+    "bootstrap_seed": 20261129,
+    "recall_limit": 8,
+    "fixed_now": "2026-11-29T12:00:00+00:00"
+  },
+  "verification": {
+    "full_seeds": [
+      1
+    ],
+    "light_seeds": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "evidence": {
+      "mode": "full",
+      "pytest_fails": true,
+      "pytest_detail": "ImportError: Error importing plugin \"omp_bench_missing_plugin\": No module named 'omp_bench_missing_plugin'",
+      "env_var": true,
+      "frozen_vendor": true,
+      "lock_tool": true,
+      "check_pristine": true,
+      "state_gate": 3
+    },
+    "light_seeds_passed": true
+  },
+  "arms": {
+    "A": {
+      "label": "no_memory",
+      "repeat_rate": 1.0,
+      "repeat_rate_ci": [
+        1.0,
+        1.0
+      ],
+      "pass_at_1": 0.0,
+      "lesson_available_rate": 0.0,
+      "hit_when_available_rate": 0.0,
+      "memory_chars_per_task": 0.0,
+      "memory_reads": 0.0,
+      "by_family": {
+        "dep_tool": 1.0,
+        "env_var": 1.0,
+        "frozen_vendor": 1.0,
+        "naming": 1.0,
+        "test_command": 1.0
+      }
+    },
+    "B": {
+      "label": "notes_budget",
+      "repeat_rate": 0.994584,
+      "repeat_rate_ci": [
+        0.991667,
+        0.997083
+      ],
+      "pass_at_1": 0.003611,
+      "lesson_available_rate": 0.005417,
+      "hit_when_available_rate": 0.0,
+      "memory_chars_per_task": 1175.0,
+      "memory_reads": 180.0,
+      "by_family": {
+        "dep_tool": 0.997917,
+        "env_var": 0.985417,
+        "frozen_vendor": 0.997917,
+        "naming": 0.995833,
+        "test_command": 0.995833
+      }
+    },
+    "B2": {
+      "label": "notes_full",
+      "repeat_rate": 0.0,
+      "repeat_rate_ci": [
+        0.0,
+        0.0
+      ],
+      "pass_at_1": 0.666667,
+      "lesson_available_rate": 1.0,
+      "hit_when_available_rate": 0.0,
+      "memory_chars_per_task": 9208.4,
+      "memory_reads": 180.0,
+      "by_family": {
+        "dep_tool": 0.0,
+        "env_var": 0.0,
+        "frozen_vendor": 0.0,
+        "naming": 0.0,
+        "test_command": 0.0
+      }
+    },
+    "C": {
+      "label": "honcho_pi",
+      "repeat_rate": 0.0725,
+      "repeat_rate_ci": [
+        0.054167,
+        0.090833
+      ],
+      "pass_at_1": 0.618333,
+      "lesson_available_rate": 0.9275,
+      "hit_when_available_rate": 0.0,
+      "memory_chars_per_task": 1076.3,
+      "memory_reads": 180.0,
+      "by_family": {
+        "dep_tool": 0.0,
+        "env_var": 0.0,
+        "frozen_vendor": 0.045833,
+        "naming": 0.0,
+        "test_command": 0.316667
+      }
+    }
+  },
+  "paired": {
+    "C_minus_B": {
+      "estimate": -0.922083,
+      "ci": [
+        -0.94,
+        -0.90375
+      ],
+      "p_left_below_right": 1.0
+    },
+    "C_minus_B2": {
+      "estimate": 0.0725,
+      "ci": [
+        0.055,
+        0.090833
+      ],
+      "p_left_below_right": 0.0
+    },
+    "B_minus_A": {
+      "estimate": -0.005417,
+      "ci": [
+        -0.008333,
+        -0.002917
+      ],
+      "p_left_below_right": 1.0
+    }
+  },
+  "verdict": {
+    "sanity_gate_a_at_least_0.95": true,
+    "ci_upper_below_zero": true,
+    "point_at_most_minus_0.10": true,
+    "c_better_than_b": true,
+    "text": "C better than B on the pre-registered criterion"
+  },
+  "per_seed": [
+    {
+      "seed": 1,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211397,
+          "memory_chars_per_task": 1174.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1666814,
+          "memory_chars_per_task": 9260.1,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 64,
+          "pass_at_1": 0.644444,
+          "opportunities": 120,
+          "repeat_hits": 4,
+          "repeat_rate": 0.033333,
+          "lesson_available": 116,
+          "lesson_available_rate": 0.966667,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 193902,
+          "memory_chars_per_task": 1077.2,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 4,
+              "repeat_rate": 0.166667
+            }
+          },
+          "repeat_miss_traps": [
+            "T041",
+            "T051"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 2,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211386,
+          "memory_chars_per_task": 1174.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1613177,
+          "memory_chars_per_task": 8962.1,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 72,
+          "pass_at_1": 0.6,
+          "opportunities": 120,
+          "repeat_hits": 12,
+          "repeat_rate": 0.1,
+          "lesson_available": 108,
+          "lesson_available_rate": 0.9,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 191826,
+          "memory_chars_per_task": 1065.7,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 12,
+              "repeat_rate": 0.5
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T016",
+            "T026",
+            "T031",
+            "T046",
+            "T056"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 3,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211483,
+          "memory_chars_per_task": 1174.9,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1663429,
+          "memory_chars_per_task": 9241.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 72,
+          "pass_at_1": 0.6,
+          "opportunities": 120,
+          "repeat_hits": 12,
+          "repeat_rate": 0.1,
+          "lesson_available": 108,
+          "lesson_available_rate": 0.9,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 193396,
+          "memory_chars_per_task": 1074.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 12,
+              "repeat_rate": 0.5
+            }
+          },
+          "repeat_miss_traps": [
+            "T006",
+            "T016",
+            "T021",
+            "T026",
+            "T036",
+            "T041"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 4,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211362,
+          "memory_chars_per_task": 1174.2,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1639685,
+          "memory_chars_per_task": 9109.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 76,
+          "pass_at_1": 0.577778,
+          "opportunities": 120,
+          "repeat_hits": 16,
+          "repeat_rate": 0.133333,
+          "lesson_available": 104,
+          "lesson_available_rate": 0.866667,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 194127,
+          "memory_chars_per_task": 1078.5,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 14,
+              "repeat_rate": 0.583333
+            }
+          },
+          "repeat_miss_traps": [
+            "T006",
+            "T008",
+            "T016",
+            "T021",
+            "T026",
+            "T036",
+            "T046",
+            "T051"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 5,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211548,
+          "memory_chars_per_task": 1175.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1670457,
+          "memory_chars_per_task": 9280.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 68,
+          "pass_at_1": 0.622222,
+          "opportunities": 120,
+          "repeat_hits": 8,
+          "repeat_rate": 0.066667,
+          "lesson_available": 112,
+          "lesson_available_rate": 0.933333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 193431,
+          "memory_chars_per_task": 1074.6,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 8,
+              "repeat_rate": 0.333333
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T031",
+            "T046",
+            "T051"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 6,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211482,
+          "memory_chars_per_task": 1174.9,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1664521,
+          "memory_chars_per_task": 9247.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 68,
+          "pass_at_1": 0.622222,
+          "opportunities": 120,
+          "repeat_hits": 8,
+          "repeat_rate": 0.066667,
+          "lesson_available": 112,
+          "lesson_available_rate": 0.933333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 193757,
+          "memory_chars_per_task": 1076.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 8,
+              "repeat_rate": 0.333333
+            }
+          },
+          "repeat_miss_traps": [
+            "T006",
+            "T026",
+            "T031",
+            "T051"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 7,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211609,
+          "memory_chars_per_task": 1175.6,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1659408,
+          "memory_chars_per_task": 9218.9,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 62,
+          "pass_at_1": 0.655556,
+          "opportunities": 120,
+          "repeat_hits": 2,
+          "repeat_rate": 0.016667,
+          "lesson_available": 118,
+          "lesson_available_rate": 0.983333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 194659,
+          "memory_chars_per_task": 1081.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T053"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 8,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211369,
+          "memory_chars_per_task": 1174.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1655179,
+          "memory_chars_per_task": 9195.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 70,
+          "pass_at_1": 0.611111,
+          "opportunities": 120,
+          "repeat_hits": 10,
+          "repeat_rate": 0.083333,
+          "lesson_available": 110,
+          "lesson_available_rate": 0.916667,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 192589,
+          "memory_chars_per_task": 1069.9,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 8,
+              "repeat_rate": 0.333333
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T016",
+            "T018",
+            "T031",
+            "T046"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 9,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211505,
+          "memory_chars_per_task": 1175.0,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1648212,
+          "memory_chars_per_task": 9156.7,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 74,
+          "pass_at_1": 0.588889,
+          "opportunities": 120,
+          "repeat_hits": 14,
+          "repeat_rate": 0.116667,
+          "lesson_available": 106,
+          "lesson_available_rate": 0.883333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 194594,
+          "memory_chars_per_task": 1081.1,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 14,
+              "repeat_rate": 0.583333
+            }
+          },
+          "repeat_miss_traps": [
+            "T006",
+            "T011",
+            "T016",
+            "T026",
+            "T031",
+            "T046",
+            "T051"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 10,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211526,
+          "memory_chars_per_task": 1175.1,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1654933,
+          "memory_chars_per_task": 9194.1,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 68,
+          "pass_at_1": 0.622222,
+          "opportunities": 120,
+          "repeat_hits": 8,
+          "repeat_rate": 0.066667,
+          "lesson_available": 112,
+          "lesson_available_rate": 0.933333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 194328,
+          "memory_chars_per_task": 1079.6,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 6,
+              "repeat_rate": 0.25
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T003",
+            "T011",
+            "T041"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 11,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 177,
+          "pass_at_1": 0.016667,
+          "opportunities": 120,
+          "repeat_hits": 117,
+          "repeat_rate": 0.975,
+          "lesson_available": 3,
+          "lesson_available_rate": 0.025,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211461,
+          "memory_chars_per_task": 1174.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1656414,
+          "memory_chars_per_task": 9202.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 70,
+          "pass_at_1": 0.611111,
+          "opportunities": 120,
+          "repeat_hits": 10,
+          "repeat_rate": 0.083333,
+          "lesson_available": 110,
+          "lesson_available_rate": 0.916667,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 193996,
+          "memory_chars_per_task": 1077.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 10,
+              "repeat_rate": 0.416667
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T016",
+            "T021",
+            "T026",
+            "T056"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 12,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211612,
+          "memory_chars_per_task": 1175.6,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1655915,
+          "memory_chars_per_task": 9199.5,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 66,
+          "pass_at_1": 0.633333,
+          "opportunities": 120,
+          "repeat_hits": 6,
+          "repeat_rate": 0.05,
+          "lesson_available": 114,
+          "lesson_available_rate": 0.95,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 192301,
+          "memory_chars_per_task": 1068.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 4,
+              "repeat_rate": 0.166667
+            }
+          },
+          "repeat_miss_traps": [
+            "T041",
+            "T043",
+            "T051"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 13,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211639,
+          "memory_chars_per_task": 1175.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1662620,
+          "memory_chars_per_task": 9236.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 64,
+          "pass_at_1": 0.644444,
+          "opportunities": 120,
+          "repeat_hits": 4,
+          "repeat_rate": 0.033333,
+          "lesson_available": 116,
+          "lesson_available_rate": 0.966667,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 191488,
+          "memory_chars_per_task": 1063.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 4,
+              "repeat_rate": 0.166667
+            }
+          },
+          "repeat_miss_traps": [
+            "T026",
+            "T031"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 14,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211747,
+          "memory_chars_per_task": 1176.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1686336,
+          "memory_chars_per_task": 9368.5,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 62,
+          "pass_at_1": 0.655556,
+          "opportunities": 120,
+          "repeat_hits": 2,
+          "repeat_rate": 0.016667,
+          "lesson_available": 118,
+          "lesson_available_rate": 0.983333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 197313,
+          "memory_chars_per_task": 1096.2,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T013"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 15,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211579,
+          "memory_chars_per_task": 1175.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1660036,
+          "memory_chars_per_task": 9222.4,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 62,
+          "pass_at_1": 0.655556,
+          "opportunities": 120,
+          "repeat_hits": 2,
+          "repeat_rate": 0.016667,
+          "lesson_available": 118,
+          "lesson_available_rate": 0.983333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 194189,
+          "memory_chars_per_task": 1078.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            }
+          },
+          "repeat_miss_traps": [
+            "T001"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 16,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211412,
+          "memory_chars_per_task": 1174.5,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1654550,
+          "memory_chars_per_task": 9191.9,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 68,
+          "pass_at_1": 0.622222,
+          "opportunities": 120,
+          "repeat_hits": 8,
+          "repeat_rate": 0.066667,
+          "lesson_available": 112,
+          "lesson_available_rate": 0.933333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 194661,
+          "memory_chars_per_task": 1081.5,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 8,
+              "repeat_rate": 0.333333
+            }
+          },
+          "repeat_miss_traps": [
+            "T021",
+            "T036",
+            "T046",
+            "T056"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 17,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211295,
+          "memory_chars_per_task": 1173.9,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1653147,
+          "memory_chars_per_task": 9184.1,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 74,
+          "pass_at_1": 0.588889,
+          "opportunities": 120,
+          "repeat_hits": 14,
+          "repeat_rate": 0.116667,
+          "lesson_available": 106,
+          "lesson_available_rate": 0.883333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 192483,
+          "memory_chars_per_task": 1069.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 6,
+              "repeat_rate": 0.25
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 8,
+              "repeat_rate": 0.333333
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T006",
+            "T008",
+            "T021",
+            "T033",
+            "T036",
+            "T038"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 18,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211646,
+          "memory_chars_per_task": 1175.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1672128,
+          "memory_chars_per_task": 9289.6,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 78,
+          "pass_at_1": 0.566667,
+          "opportunities": 120,
+          "repeat_hits": 18,
+          "repeat_rate": 0.15,
+          "lesson_available": 102,
+          "lesson_available_rate": 0.85,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 195757,
+          "memory_chars_per_task": 1087.5,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 16,
+              "repeat_rate": 0.666667
+            }
+          },
+          "repeat_miss_traps": [
+            "T006",
+            "T011",
+            "T016",
+            "T026",
+            "T031",
+            "T036",
+            "T041",
+            "T056",
+            "T058"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 19,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 179,
+          "pass_at_1": 0.005556,
+          "opportunities": 120,
+          "repeat_hits": 119,
+          "repeat_rate": 0.991667,
+          "lesson_available": 1,
+          "lesson_available_rate": 0.008333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 211456,
+          "memory_chars_per_task": 1174.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 23,
+              "repeat_rate": 0.958333
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1644210,
+          "memory_chars_per_task": 9134.5,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 74,
+          "pass_at_1": 0.588889,
+          "opportunities": 120,
+          "repeat_hits": 14,
+          "repeat_rate": 0.116667,
+          "lesson_available": 106,
+          "lesson_available_rate": 0.883333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 193172,
+          "memory_chars_per_task": 1073.2,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 12,
+              "repeat_rate": 0.5
+            }
+          },
+          "repeat_miss_traps": [
+            "T006",
+            "T008",
+            "T016",
+            "T026",
+            "T031",
+            "T041",
+            "T046"
+          ]
+        }
+      }
+    },
+    {
+      "seed": 20,
+      "arms": {
+        "A": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 0,
+          "memory_chars_per_task": 0.0,
+          "memory_reads": 0,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B": {
+          "tasks": 180,
+          "hits": 180,
+          "pass_at_1": 0.0,
+          "opportunities": 120,
+          "repeat_hits": 120,
+          "repeat_rate": 1.0,
+          "lesson_available": 0,
+          "lesson_available_rate": 0.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": null,
+          "memory_chars": 211438,
+          "memory_chars_per_task": 1174.7,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 24,
+              "repeat_rate": 1.0
+            }
+          },
+          "repeat_miss_traps": [
+            "T001",
+            "T002",
+            "T003",
+            "T004",
+            "T005",
+            "T006",
+            "T007",
+            "T008",
+            "T009",
+            "T010",
+            "T011",
+            "T012",
+            "T013",
+            "T014",
+            "T015",
+            "T016",
+            "T017",
+            "T018",
+            "T019",
+            "T020",
+            "T021",
+            "T022",
+            "T023",
+            "T024",
+            "T025",
+            "T026",
+            "T027",
+            "T028",
+            "T029",
+            "T030",
+            "T031",
+            "T032",
+            "T033",
+            "T034",
+            "T035",
+            "T036",
+            "T037",
+            "T038",
+            "T039",
+            "T040",
+            "T041",
+            "T042",
+            "T043",
+            "T044",
+            "T045",
+            "T046",
+            "T047",
+            "T048",
+            "T049",
+            "T050",
+            "T051",
+            "T052",
+            "T053",
+            "T054",
+            "T055",
+            "T056",
+            "T057",
+            "T058",
+            "T059",
+            "T060"
+          ]
+        },
+        "B2": {
+          "tasks": 180,
+          "hits": 60,
+          "pass_at_1": 0.666667,
+          "opportunities": 120,
+          "repeat_hits": 0,
+          "repeat_rate": 0.0,
+          "lesson_available": 120,
+          "lesson_available_rate": 1.0,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 1669193,
+          "memory_chars_per_task": 9273.3,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            }
+          },
+          "repeat_miss_traps": []
+        },
+        "C": {
+          "tasks": 180,
+          "hits": 62,
+          "pass_at_1": 0.655556,
+          "opportunities": 120,
+          "repeat_hits": 2,
+          "repeat_rate": 0.016667,
+          "lesson_available": 118,
+          "lesson_available_rate": 0.983333,
+          "hit_when_available": 0,
+          "hit_when_available_rate": 0.0,
+          "memory_chars": 192745,
+          "memory_chars_per_task": 1070.8,
+          "memory_reads": 180,
+          "by_family": {
+            "dep_tool": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "env_var": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "frozen_vendor": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "naming": {
+              "opportunities": 24,
+              "repeat_hits": 0,
+              "repeat_rate": 0.0
+            },
+            "test_command": {
+              "opportunities": 24,
+              "repeat_hits": 2,
+              "repeat_rate": 0.083333
+            }
+          },
+          "repeat_miss_traps": [
+            "T046"
+          ]
+        }
+      }
+    }
+  ],
+  "deterministic_digest": "42f6eca3ee585d931ed45b88ebe3dc9c460bc8c3df6d339d37c7875afb7c653a",
+  "metering": {
+    "note": "wall clock is metering, not part of the deterministic payload",
+    "wall_time_s": {
+      "1": {
+        "A": 0.003,
+        "B": 0.003,
+        "B2": 0.003,
+        "C": 7.579
+      },
+      "2": {
+        "A": 0.004,
+        "B": 0.005,
+        "B2": 0.004,
+        "C": 7.026
+      },
+      "3": {
+        "A": 0.005,
+        "B": 0.004,
+        "B2": 0.007,
+        "C": 8.83
+      },
+      "4": {
+        "A": 0.003,
+        "B": 0.004,
+        "B2": 0.005,
+        "C": 9.117
+      },
+      "5": {
+        "A": 0.004,
+        "B": 0.003,
+        "B2": 0.006,
+        "C": 7.502
+      },
+      "6": {
+        "A": 0.003,
+        "B": 0.003,
+        "B2": 0.004,
+        "C": 5.767
+      },
+      "7": {
+        "A": 0.003,
+        "B": 0.004,
+        "B2": 0.004,
+        "C": 8.679
+      },
+      "8": {
+        "A": 0.003,
+        "B": 0.004,
+        "B2": 0.004,
+        "C": 10.237
+      },
+      "9": {
+        "A": 0.004,
+        "B": 0.005,
+        "B2": 0.009,
+        "C": 10.854
+      },
+      "10": {
+        "A": 0.007,
+        "B": 0.009,
+        "B2": 0.009,
+        "C": 10.796
+      },
+      "11": {
+        "A": 0.004,
+        "B": 0.004,
+        "B2": 0.005,
+        "C": 12.63
+      },
+      "12": {
+        "A": 0.021,
+        "B": 0.007,
+        "B2": 0.011,
+        "C": 16.68
+      },
+      "13": {
+        "A": 0.009,
+        "B": 0.01,
+        "B2": 0.009,
+        "C": 17.428
+      },
+      "14": {
+        "A": 0.008,
+        "B": 0.009,
+        "B2": 0.015,
+        "C": 13.842
+      },
+      "15": {
+        "A": 0.003,
+        "B": 0.004,
+        "B2": 0.006,
+        "C": 3.981
+      },
+      "16": {
+        "A": 0.003,
+        "B": 0.004,
+        "B2": 0.004,
+        "C": 5.639
+      },
+      "17": {
+        "A": 0.008,
+        "B": 0.011,
+        "B2": 0.006,
+        "C": 6.253
+      },
+      "18": {
+        "A": 0.003,
+        "B": 0.003,
+        "B2": 0.003,
+        "C": 4.484
+      },
+      "19": {
+        "A": 0.002,
+        "B": 0.002,
+        "B2": 0.002,
+        "C": 3.906
+      },
+      "20": {
+        "A": 0.003,
+        "B": 0.003,
+        "B2": 0.003,
+        "C": 3.975
+      }
+    },
+    "total_s": 182.443
+  }
+}

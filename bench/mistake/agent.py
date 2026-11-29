@@ -63,7 +63,12 @@ class NotesMemory:
         self.text = ""
 
     def slice_for(self, query: str) -> Slice:
-        text = self.text if self.budget is None else self.text[-self.budget:]
+        if self.budget is None:
+            text = self.text
+        elif self.budget <= 0:
+            text = ""
+        else:
+            text = self.text[-self.budget:]
         return Slice(text, len(text), 1)
 
     def learn(self, trap: dict) -> None:
@@ -123,7 +128,7 @@ class HonchoMemory:
 
 
 def run_sequence(memory, spec: dict, seed: int) -> dict:
-    """Run one 150-task sequence for one arm on one seed."""
+    """Run one generated task sequence for one arm on one seed."""
     traps = {trap["id"]: trap for trap in spec["traps"]}
     repo0 = spec["repo"]
     rows = []
@@ -188,4 +193,6 @@ def summarize(rows: list, wall_s: float) -> dict:
         "memory_reads": sum(row["reads"] for row in rows),
         "wall_s": round(wall_s, 3),
         "by_family": by_family,
+        "repeat_miss_traps": sorted({row["trap_id"] for row in opportunities
+                                     if row["hit"]}),
     }

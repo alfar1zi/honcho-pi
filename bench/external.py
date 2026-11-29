@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """External memory benchmarks: LongMemEval-S, LongMemEval oracle, golden draft.
 
-Three sections, stdlib only, no network except an explicit dataset fetch:
+Three sections, stdlib only. The only network use is a one-time fetch of a
+pinned dataset file when it is absent from --s-data:
 
 1. LongMemEval-S (full haystack, 500 questions, SHA256-pinned). Every user
    turn of a question's haystack is ingested; recall is scoped to that
@@ -377,41 +378,87 @@ def build_s_corpus(records, limit=500):
     return corpus, exclusions
 
 
-def ingest_s(conn, corpus):
-    """Ingest every chunk of every user turn into one shared store."""
+def prepare_questions(corpus):
+    """Chunk every turn once; give every candidate a stable key.
+
+    All arms see the identical candidate list. Keys are synthetic
+    (qid:index) so baselines do not depend on the store's content-addressed
+    ids; the engine arm maps its record ids back onto these keys. Chunk
+    texts repeat almost never (5 of 105,841 on the pinned file), but the
+    store merges identical text within one project, so duplicates are
+    merged here too and their gold flags OR-ed. Otherwise the engine would
+    see a smaller pool than the baselines on those questions.
+    """
     questions = []
     for item in corpus:
-        pid = f"q:{item['qid']}"
         docs = []
-        seen = {}
+        by_text = {}
         gold = set()
+        index = 0
         for sid, text, is_gold, when in item["docs"]:
             for chunk in chunk_text(text):
-                rid = db.upsert_record(
-                    conn, rtype="FACT", content=chunk,
-                    evidence=f"sid={sid} g={int(is_gold)}",
-                    source="longeval-s", project_id=pid, happened_at=when)
-                if rid in seen:
+                pos = by_text.get(chunk)
+                if pos is not None:
                     if is_gold:
-                        gold.add(rid)
+                        docs[pos][2] = True
+                        gold.add(docs[pos][0])
                     continue
-                seen[rid] = True
-                docs.append((rid, chunk, is_gold))
+                by_text[chunk] = len(docs)
+                key = f"{item['qid']}:{index}"
+                index += 1
+                docs.append([key, chunk, is_gold, sid, when])
                 if is_gold:
-                    gold.add(rid)
+                    gold.add(key)
         questions.append({"qid": item["qid"], "query": item["qs"]["question"],
-                          "docs": docs, "gold": gold,
+                          "docs": [tuple(doc) for doc in docs], "gold": gold,
                           "type": item["qs"].get("question_type", "?")})
-    conn.commit()
     return questions
 
 
-def engine_rows(conn, questions, expand=0):
+def engine_rows(questions, work_dir=None):
+    """Score the shipped recall() on each question's own full haystack.
+
+    One store per question, then deleted. The canonical evaluator also
+    scores a question against its own haystack only; a single store holding
+    every question (the oracle probe's shape) would keep 122k records of
+    unrelated text in the FTS vocabulary and make typo repair, which runs
+    over that whole vocabulary, dominate the run time without changing the
+    candidate pool that project scoping already isolates.
+    """
+    base = Path(work_dir or (BENCH_DIR / "db" / "external_s_parts"))
+    base.mkdir(parents=True, exist_ok=True)
     rows = []
-    for q in questions:
-        hits = db.recall(conn, q["query"], limit=TOPK,
-                         project_id=f"q:{q['qid']}", expand=expand)
-        rows.append(metric_row([h["id"] for h in hits], q["gold"]))
+    for index, q in enumerate(questions):
+        path = base / f"q{index}.db"
+        for suffix in ("", "-wal", "-shm"):
+            part = Path(str(path) + suffix)
+            if part.exists():
+                part.unlink()
+        conn = db.connect(str(path))
+        db.init_db(conn, str(path))
+        rid_key = {}
+        try:
+            for key, text, is_gold, sid, when in q["docs"]:
+                rid = db.upsert_record(
+                    conn, rtype="FACT", content=text,
+                    evidence=f"sid={sid} g={int(is_gold)}",
+                    source="longeval-s", project_id=f"q:{q['qid']}",
+                    happened_at=when)
+                rid_key[rid] = key
+            conn.commit()
+            hits = db.recall(conn, q["query"], limit=TOPK,
+                             project_id=f"q:{q['qid']}")
+            got = [rid_key.get(hit["id"]) for hit in hits]
+            rows.append(metric_row([g for g in got if g], q["gold"]))
+            if (index + 1) % 100 == 0:
+                print(f"  recall(): {index + 1}/{len(questions)} questions",
+                      file=sys.stderr)
+        finally:
+            conn.close()
+            for suffix in ("", "-wal", "-shm"):
+                part = Path(str(path) + suffix)
+                if part.exists():
+                    part.unlink()
     return rows
 
 
@@ -431,24 +478,17 @@ def run_section_s(data_path, limit, download, verify, db_path, seed):
     started = time.time()
     with open(data_path, encoding="utf-8") as f:
         records = json.load(f)
+    total_questions = len(records[:limit])
     corpus, exclusions = build_s_corpus(records, limit=limit)
-    path = db_path or str(BENCH_DIR / "db" / "external_s.db")
-    for suffix in ("", "-wal", "-shm"):
-        p = Path(path + suffix)
-        if p.exists():
-            p.unlink()
-    conn = db.connect(path)
-    db.init_db(conn, path)
-    try:
-        questions = ingest_s(conn, corpus)
-        arm_rows = {
-            "random (analytic)": random_rows(questions),
-            "bm25 (plain)": bm25_rows(questions),
-            "fts5 (default)": fts5_rows(questions),
-            "recall() full": engine_rows(conn, questions),
-        }
-    finally:
-        conn.close()
+    del records
+    questions = prepare_questions(corpus)
+    del corpus
+    arm_rows = {
+        "random (analytic)": random_rows(questions),
+        "bm25 (plain)": bm25_rows(questions),
+        "fts5 (default)": fts5_rows(questions),
+        "recall() full": engine_rows(questions, work_dir=db_path),
+    }
     reasons = Counter(item["reason"] for item in exclusions)
     return {
         "dataset": "xiaowu0162/longmemeval-cleaned longmemeval_s_cleaned.json",
@@ -458,11 +498,12 @@ def run_section_s(data_path, limit, download, verify, db_path, seed):
         "bytes": provenance["bytes"],
         "source": provenance["source"],
         "seed": seed,
-        "questions_total": len(records[:limit]),
+        "questions_total": total_questions,
         "questions_scored": len(questions),
         "questions_excluded": len(exclusions),
         "excluded_by_reason": dict(sorted(reasons.items())),
         "excluded_questions": exclusions,
+        "scope": "one store per question haystack (canonical LongMemEval scope)",
         "records_ingested": sum(len(q["docs"]) for q in questions),
         "candidate_pool": {
             "min": min(len(q["docs"]) for q in questions) if questions else 0,
@@ -632,6 +673,8 @@ def run_golden(path, seed, db_path=None):
         if doc["id"] not in docs:
             docs[doc["id"]] = doc["text"]
             order.append(doc["id"])
+    if len(set(docs.values())) != len(docs):
+        raise ValueError("golden corpus entries must have unique text")
     path_db = db_path or str(BENCH_DIR / "db" / "golden.db")
     for suffix in ("", "-wal", "-shm"):
         p = Path(path_db + suffix)
@@ -732,7 +775,8 @@ def main():
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--no-verify", action="store_true")
     ap.add_argument("--no-download", action="store_true")
-    ap.add_argument("--db", default=None, help="S store path override")
+    ap.add_argument("--db", default=None,
+                    help="directory for the per-question S stores")
     ap.add_argument("--expand", type=int, default=0,
                     help="window size for the oracle probe")
     args = ap.parse_args()
@@ -804,11 +848,16 @@ def main():
             print(f"\nBLOCKED: LongMemEval-S not available at {exc.url}")
             print(f"reason: {exc.reason}")
             exit_code = exit_code or 2
+        except (OSError, ValueError) as exc:
+            errors["longmemeval_s"] = {"error": f"{type(exc).__name__}: {exc}",
+                                       "command": commands["longmemeval_s"]}
+            print(f"\nERROR: LongMemEval-S failed: {type(exc).__name__}: {exc}")
+            exit_code = exit_code or 2
 
     if want_oracle:
         try:
             oracle = evaluate(args.data, args.limit, not args.no_verify,
-                              args.db, expand=args.expand)
+                              None, expand=args.expand)
             results["longmemeval_oracle"] = oracle
             print("\n=== LongMemEval oracle (legacy probe) ===")
             print(f"seed={args.seed} questions={oracle['questions']} "

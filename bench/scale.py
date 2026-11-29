@@ -26,7 +26,6 @@ import json
 import os
 import platform
 import random
-import re
 import resource
 import shutil
 import sqlite3
@@ -45,7 +44,7 @@ OUT_DIR = REPO / "bench" / "out"
 
 DEFAULT_SIZES = (1000, 10000, 100000)
 DEFAULT_SEED = 1337
-DEFAULT_BUDGET_S = 900
+DEFAULT_BUDGET_S = 1800
 GROWTH_FACTOR = 1.8  # projection exponent when only one level has run
 LOAD_VIA_PACK = 10001  # above this the shipped pack-import bulk path builds the store
 
@@ -162,7 +161,14 @@ def build_corpus(n, seed):
 
 
 def build_queries(records, count, seed):
-    """Seeded probes: subject words plus three content words from the record."""
+    """Seeded probes, two shapes so the ranker sees both pool sizes.
+
+    Point probes use a subject codename and land on one row. Broad probes use
+    three words from a shared clause and match hundreds of rows, so the rerank
+    cost is exercised instead of a single-candidate lookup. The measured mean
+    hit count is reported next to the timings, so the pool size behind each
+    latency number is visible rather than assumed.
+    """
     rng = random.Random(seed + 1)
     picks = []
     seen = set()
@@ -173,10 +179,13 @@ def build_queries(records, count, seed):
             continue
         seen.add(i)
         rec = records[i]
-        words = [w for w in re.findall(r"[a-z]{5,}", rec["content"])]
+        if rng.random() < 0.55:
+            picks.append(rec["subject"].replace("-", " "))
+            continue
+        clause = CLAUSES[rng.randrange(len(CLAUSES))]
+        words = [w for w in clause.split() if len(w) >= 5]
         rng.shuffle(words)
-        query = "%s %s" % (rec["subject"].replace("-", " "), " ".join(words[:3]))
-        picks.append(query)
+        picks.append(" ".join(words[:3]))
     return picks
 
 
@@ -221,6 +230,14 @@ def file_size(path):
         return 0
 
 
+def loadavg():
+    try:
+        with open("/proc/loadavg", encoding="utf-8") as handle:
+            return [float(v) for v in handle.read().split()[:3]]
+    except (OSError, ValueError):
+        return None
+
+
 def machine_spec():
     cpu = "unknown"
     try:
@@ -247,6 +264,7 @@ def machine_spec():
         "os": platform.platform(),
         "kernel": platform.release(),
         "arch": platform.machine(),
+        "loadavg_at_start": loadavg(),
     }
 
 
@@ -419,6 +437,7 @@ def run_size(n, seed, keep_dir=None, progress_file=None):
             os.unlink(store + suffix)
 
     level_start = time.perf_counter()
+    level_load = loadavg()
     corpus = build_corpus(n, seed)
     queries = build_queries(corpus, 150, seed)
     gen_seconds = time.perf_counter() - level_start
@@ -468,10 +487,12 @@ def run_size(n, seed, keep_dir=None, progress_file=None):
     recall_times = []
     recall_explain_times = []
     hits = 0
+    hit_counts = []
     for query in queries:
         got = timed(lambda q=query: engine.recall(conn, q, limit=8, full=True),
                     recall_times)
         hits += len(got)
+        hit_counts.append(len(got))
     for query in queries:
         timed(lambda q=query: engine.recall(conn, q, limit=8, full=True, explain=True),
               recall_explain_times)
@@ -574,6 +595,7 @@ def run_size(n, seed, keep_dir=None, progress_file=None):
             "length_max": max(lengths),
             "queries": len(queries),
             "mean_recall_hits": round(hits / max(1, len(queries)), 3),
+            "max_recall_hits": max(hit_counts, default=0),
         },
         "timings": {
             "bulk_load_upsert": summarize_ms(load_times),
@@ -605,6 +627,7 @@ def run_size(n, seed, keep_dir=None, progress_file=None):
             "page_size": page_size,
         },
         "peak_rss_mb": round(peak_rss_kb / 1024.0, 1),
+        "environment": {"loadavg_at_start": level_load, "loadavg_at_end": loadavg()},
         "concurrency": concurrency,
     }
 
@@ -674,15 +697,24 @@ def project_seconds(levels, size):
 
     last = levels[-1]
     ratio = size / float(last["records"])
+    base = last["elapsed_seconds"]
+    # The next size loads through the pack path, which a smaller level already
+    # timed (pack_import). Swapping the measured upsert load for the measured
+    # pack import scaled by the record ratio keeps the projection honest about
+    # the path the level will actually take.
+    if size >= LOAD_VIA_PACK and last.get("load", {}).get("kind") != "pack_import":
+        pack_ms = last["timings"]["pack_import"]["p50_ms"]
+        if pack_ms is not None:
+            base = base - last["load"]["seconds"] + (pack_ms / 1000.0) * ratio
     if len(levels) < 2:
-        return last["elapsed_seconds"] * ratio * GROWTH_FACTOR
+        return base * ratio * GROWTH_FACTOR
     prev = levels[-2]
     span = math.log(last["records"] / float(prev["records"]))
     if span <= 0 or prev["elapsed_seconds"] <= 0:
-        return last["elapsed_seconds"] * ratio * GROWTH_FACTOR
+        return base * ratio * GROWTH_FACTOR
     alpha = math.log(last["elapsed_seconds"] / prev["elapsed_seconds"]) / span
-    alpha = max(1.0, min(2.0, alpha))
-    return last["elapsed_seconds"] * (ratio ** alpha)
+    alpha = max(0.5, min(2.0, alpha))
+    return base * (ratio ** alpha)
 
 
 def print_table(levels, not_measured):
@@ -716,7 +748,7 @@ def print_storage(levels):
         extras = level["extras"]
         print("%-8s %10.2f %10.1f %10.1f %10.2f %10.1f %8.1f" % (
             level["records"], store["db_mb"], store["wal_bytes"] / 1024.0,
-            level["peak_rss_mb"], level["elapsed_seconds"],
+            level["peak_rss_mb"], level["load"]["seconds"],
             extras["bulk_load_records_per_second"], level["elapsed_seconds"]))
 
 
@@ -761,6 +793,7 @@ def main(argv=None):
     started = time.perf_counter()
     levels = []
     not_measured = []
+    decisions = []
 
     print("=== scale benchmark: %s records ===" % " / ".join(
         "%dk" % (s // 1000) if s % 1000 == 0 else str(s) for s in sizes))
@@ -776,6 +809,9 @@ def main(argv=None):
                                                        levels[-1]["records"],
                                                        remaining)),
             })
+            decisions.append({"records": size, "outcome": "skipped",
+                              "projected_seconds": round(projection, 1),
+                              "remaining_seconds": round(remaining, 1)})
             print("skipping %d records: %s" % (size, not_measured[-1]["reason"]))
             continue
         timeout = max(30, int(min(remaining, args.budget)))
@@ -787,8 +823,17 @@ def main(argv=None):
             if progress:
                 entry["last_progress"] = progress
             not_measured.append(entry)
+            decisions.append({"records": size, "outcome": "failed",
+                              "reason": error})
             print("skipped %d records: %s" % (size, error))
             continue
+        decisions.append({
+            "records": size,
+            "outcome": "measured",
+            "projected_seconds": round(projection, 1) if projection else None,
+            "remaining_seconds": round(remaining, 1),
+            "elapsed_seconds": result["elapsed_seconds"],
+        })
         levels.append(result)
         print("  done in %.1fs" % result["elapsed_seconds"], flush=True)
 
@@ -802,6 +847,17 @@ def main(argv=None):
     print_storage(levels)
     print("\n=== concurrency (4 writers x 60 writes, 2 readers, one file) ===")
     print_concurrency(levels)
+
+    print("\n=== budget ===")
+    for item in decisions:
+        if item["outcome"] == "measured":
+            projected = item["projected_seconds"]
+            projected = "first size" if projected is None else "projected %.0fs" % projected
+            print("%-8s measured in %6.1fs (%s, %.0fs remaining)"
+                  % (item["records"], item["elapsed_seconds"], projected,
+                     item["remaining_seconds"]))
+        else:
+            print("%-8s %s" % (item["records"], item["outcome"]))
 
     print("\n=== cost ===")
     print("honcho-pi makes zero LLM calls: every operation above is local SQLite")
@@ -824,6 +880,7 @@ def main(argv=None):
         "budget_seconds": args.budget,
         "total_seconds": round(time.perf_counter() - started, 1),
         "percentile_method": "nearest rank over the sorted real timings",
+        "budget_decisions": decisions,
         "load_path": ("db.upsert_record per record up to %d rows, the shipped "
                       "honcho-pack-1 import path above it; db.remember latency "
                       "is a sample taken at the full store size, where each "

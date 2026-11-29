@@ -33,12 +33,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
 
 DOMAINS = (
-    "invoice", "catalog", "shipment", "survey", "ledger",
-    "tenant", "booking", "payroll", "meter", "ticket",
+    "invoice", "catalog", "shipment", "survey", "ledger", "tenant",
+    "booking", "payroll", "meter", "ticket", "roster", "parcel",
 )
 FAMILIES = ("test_command", "naming", "frozen_vendor", "env_var", "dep_tool")
 BASE_DEPS = ("pkglog", "stdlib-compat", "tinycli")
@@ -71,9 +70,6 @@ class Repo:
 
     def sha(self, path: str) -> str:
         return sha_text(self.files[path])
-
-    def paths(self):
-        return sorted(self.files)
 
 
 def materialize(repo: Repo, out) -> Path:
