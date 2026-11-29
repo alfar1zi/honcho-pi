@@ -137,3 +137,44 @@ def test_truncation_respects_budget(handoff):
             or brief["text"].count("```") % 2 == 0
     else:
         assert "skip injection" in brief["text"]
+
+
+def _session_file(path, marker):
+    import json
+    entry = {"type": "message", "timestamp": "2026-11-29T10:00:00Z",
+             "message": {"role": "user", "content": f"{marker}: do the thing"}}
+    reply = {"type": "message", "timestamp": "2026-11-29T10:00:01Z",
+             "message": {"role": "assistant", "content": "ok"}}
+    path.write_text("\n".join(json.dumps(e) for e in (entry, reply)) + "\n",
+                    encoding="utf-8")
+    return path
+
+
+def test_build_uses_the_named_session_not_the_newest(handoff, tmp_path):
+    """Two sessions open, one switches model: the brief must come from that
+    one. build() used the newest file on disk, so a switch in B summarised A."""
+    import time
+    mod, _ = handoff
+    a = _session_file(tmp_path / "sessA.jsonl", "SESSION-A-MARKER")
+    time.sleep(0.01)
+    b = _session_file(tmp_path / "sessB.jsonl", "SESSION-B-MARKER")
+    # b is the newest file, so the old behaviour is what a bare build() does.
+    text_b = mod.build(session_path=b)["text"]
+    assert "SESSION-B-MARKER" in text_b
+    assert "SESSION-A-MARKER" not in text_b
+    text_a = mod.build(session_path=a)["text"]
+    assert "SESSION-A-MARKER" in text_a
+    assert "SESSION-B-MARKER" not in text_a
+
+
+def test_build_rejects_a_missing_session(handoff, tmp_path):
+    mod, _ = handoff
+    result = mod.build(session_path=tmp_path / "nope.jsonl")
+    assert "error" in result
+
+
+def test_detect_uses_the_named_session(handoff, tmp_path):
+    mod, _ = handoff
+    a = _session_file(tmp_path / "sessA.jsonl", "SESSION-A-MARKER")
+    result = mod.detect(session_path=a)
+    assert result["session"] == str(a)

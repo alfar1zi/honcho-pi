@@ -134,8 +134,8 @@ def model_state(entries: list[dict]) -> ModelState:
     return ModelState(current, previous, max(0, len(names) - 1), names[-1][1])
 
 
-def detect() -> dict:
-    path = latest_session()
+def detect(session_path=None) -> dict:
+    path = Path(session_path) if session_path else latest_session()
     if path is None:
         return {"error": "no session files", "session": None}
     st = model_state(read_entries(path))
@@ -330,10 +330,19 @@ def _trim_to_budget(lines: list[str], max_chars: int) -> tuple[str, bool]:
         kept.pop()  # drop the least important remaining section
 
 
-def build(max_chars: int = DEFAULT_CHARS) -> dict:
-    path = latest_session()
+def build(max_chars: int = DEFAULT_CHARS, session_path=None) -> dict:
+    """Assemble the brief for ONE session.
+
+    session_path is the session that actually switched. Without it this used
+    the newest file on disk, so a model change in session B could summarise
+    session A -- the operator's complaint. The newest-file fallback stays for
+    the manual CLI, where there is no live session to name.
+    """
+    path = Path(session_path) if session_path else latest_session()
     if path is None:
         return {"error": "no session files"}
+    if not path.is_file():
+        return {"error": f"session not found: {path}"}
     entries = read_entries(path)
     state = model_state(entries)
     data = extract(entries)
@@ -415,12 +424,14 @@ def main() -> int:
     ap.add_argument("--chars", type=int, default=DEFAULT_CHARS)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--interval", type=float, default=5.0)
+    ap.add_argument("--session", default=None,
+                    help="session file that switched; omit to use the newest")
     args = ap.parse_args()
 
     if args.cmd == "detect":
-        out = detect()
+        out = detect(args.session)
     elif args.cmd == "build":
-        out = build(args.chars)
+        out = build(args.chars, args.session)
     else:
         return _watch(args)
 
