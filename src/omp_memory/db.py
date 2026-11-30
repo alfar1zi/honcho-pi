@@ -235,16 +235,17 @@ CALIBRATION_MIN_SAMPLES = 30
 EVIDENCE_STALE_PENALTY = 0.15
 _SHA_RE = re.compile(r"^[0-9a-f]{7,40}$")
 SCHEMA_VERSION = 20
-# Recall reranking weights. Lexical is dominant (0.70) because recall is
-# primarily an inquiry of relevance. Heat is moderate (0.25) so stale yet
-# relevant records do not sink while breaking ties among equally relevant
-# facts; confidence is already inside heat, so it gets no second term.
-# Type prior is small (0.05) so trusted kinds (RULE, FACT) outrank INFERENCE
-# without overriding topical relevance.
-# Lexical dominates by design: on LoCoMo, recall() used to rank BELOW plain
-# search() on hit@1 (0.274 vs 0.365) because a 0.25 heat weight could outvote a
-# real lexical difference. Lifecycle is now a small tiebreaker over lexical,
-# which is what the measurement asked for.
+# Recall reranking weights. Lexical dominates (0.88) because recall is
+# primarily an inquiry of relevance. Heat is a small term (0.07) so stale yet
+# relevant records do not sink while it still breaks ties among equally
+# relevant facts; confidence is already inside heat, so it gets no second
+# term. Type prior is small (0.05) so trusted kinds (RULE, FACT) outrank
+# INFERENCE without overriding topical relevance.
+# The 0.88/0.07 split is measured, not chosen: on LoCoMo, recall() used to
+# rank BELOW plain search() on hit@1 (0.274 vs 0.365) while heat carried
+# 0.25, because heat could outvote a real lexical difference. Lowering it to
+# 0.07 is what the measurement asked for. bench/arms.py quotes these values;
+# a stale number there makes every arm run the wrong ranker.
 RECALL_WEIGHTS = {"lexical": 0.88, "heat": 0.07, "type_prior": 0.05}
 TYPE_PRIOR = {
     "RULE": 1.0,

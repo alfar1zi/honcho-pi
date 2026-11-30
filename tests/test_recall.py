@@ -2,7 +2,8 @@
 
 Verifies:
 - search() orders verified before confidence and returns normalized lexical [0, 1].
-- recall() reranks on 0.60*lexical + 0.10*confidence + 0.25*heat + 0.05*type_prior.
+- recall() reranks on the shipped RECALL_WEIGHTS, with heat as a small term and
+  confidence entering once through heat rather than as its own factor.
 - Tie-breakers: score DESC, verified DESC, confidence DESC, updated_at DESC, id ASC.
 - Compact vs full representation constraints.
 - Hostile query robustness.
@@ -21,6 +22,27 @@ def _stamp(days_ago=0.0):
 
 def test_weights_sum_to_one():
     assert sum(memory_db.RECALL_WEIGHTS.values()) == pytest.approx(1.0)
+
+
+def test_bench_arms_quote_the_shipped_weights():
+    """bench/arms.py drifted to 0.70/0.25 while db.py shipped 0.88/0.07, so
+    every arm benchmarked a ranker nobody runs. The arms now derive the
+    incumbent from the constants; this fails if that link is ever cut."""
+    import importlib.util
+    import pathlib
+    import sys
+    root = pathlib.Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location(
+        "_arms_probe", root / "bench" / "arms.py")
+    arms = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(arms)
+    finally:
+        sys.modules.pop("_arms_probe", None)
+    inc = arms.ARMS["incumbent"]
+    assert inc["lexical"] == memory_db.RECALL_WEIGHTS["lexical"]
+    assert inc["heat"] == memory_db.RECALL_WEIGHTS["heat"]
+    assert inc["type_prior"] == memory_db.RECALL_WEIGHTS["type_prior"]
 
 
 def test_type_prior_covers_every_valid_type():

@@ -21,11 +21,19 @@ os.environ.setdefault("OMP_MEMORY_BACKUP_DIR", os.path.join(BENCH_DIR, "db", "ba
 import dataset  # noqa: E402
 from omp_memory import db  # noqa: E402
 
+# The incumbent arm must quote the shipped constants, not a remembered copy:
+# these numbers drifted to 0.70/0.25 while db.py shipped 0.88/0.07, so every
+# arm was running a ranker nobody uses. Derive them, and assert the sum.
+_LEX = db.RECALL_WEIGHTS["lexical"]
+_HEAT = db.RECALL_WEIGHTS["heat"]
+_PRIOR = db.RECALL_WEIGHTS["type_prior"]
+assert abs(_LEX + _HEAT + _PRIOR - 1.0) < 1e-9, "shipped weights must sum to 1"
+
 ARMS = {
-    "incumbent": {"lexical": 0.70, "heat": 0.25, "type_prior": 0.05, "ppr": 0.10},
+    "incumbent": {"lexical": _LEX, "heat": _HEAT, "type_prior": _PRIOR, "ppr": 0.10},
     "lexical_heavy": {"lexical": 0.80, "heat": 0.15, "type_prior": 0.05, "ppr": 0.10},
     "heat_heavy": {"lexical": 0.60, "heat": 0.35, "type_prior": 0.05, "ppr": 0.10},
-    "no_ppr": {"lexical": 0.70, "heat": 0.25, "type_prior": 0.05, "ppr": 0.0},
+    "no_ppr": {"lexical": _LEX, "heat": _HEAT, "type_prior": _PRIOR, "ppr": 0.0},
     "ppr_heavy": {"lexical": 0.65, "heat": 0.25, "type_prior": 0.05, "ppr": 0.20},
 }
 
