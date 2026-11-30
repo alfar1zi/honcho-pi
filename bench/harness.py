@@ -193,6 +193,10 @@ def _write_variants(conn, write, variants, extra=None):
             kwargs["rtype"] = "FACT"
         if "verified" in accepted:
             kwargs["verified"] = 1
+            # Attested needs a source since the trust boundary; without it
+            # the store refuses and the dedup group measures an exception.
+            if "evidence" in accepted:
+                kwargs["evidence"] = "bench variant"
         if "confidence" in accepted:
             kwargs["confidence"] = 0.9
         if "source" in accepted:
@@ -409,8 +413,12 @@ def group_staleness(mod, api):
             return out
         out["writer"] = writer
         write = getattr(mod, writer)
+        # verified=True needs evidence since the trust boundary (schema v19+):
+        # an attested row without a source is the same bare assertion the
+        # boundary exists to stop, so the store refuses it.
         old_ret = write(conn, "FACT", "relay backlog retention policy is 30 days",
-                        verified=1, confidence=0.9, source="ops", project_id="p1")
+                        verified=1, evidence="ops runbook 2026", confidence=0.9,
+                        source="ops", project_id="p1")
         new_ret = write(conn, "FACT", "relay backlog retention policy is 60 days",
                         verified=0, confidence=0.5, source="ops", project_id="p1")
         conn.commit()
@@ -504,7 +512,8 @@ def group_update_correctness(mod, api):
         reinforce = getattr(mod, "reinforce")
         recall = getattr(mod, "recall")
         old = write(conn, "FACT", "gateway timeout budget is 250 ms under load",
-                    verified=1, confidence=0.9, source="ops", project_id="p1")
+                    verified=1, evidence="load test run 87", confidence=0.9,
+                    source="ops", project_id="p1")
         old_id = old["id"] if isinstance(old, dict) else old
         t0 = time.perf_counter()
         reinforce(conn, old_id, "correction",

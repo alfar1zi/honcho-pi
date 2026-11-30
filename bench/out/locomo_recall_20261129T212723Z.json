@@ -1,0 +1,36 @@
+{
+  "R@10": 0.5695,
+  "by_category": {
+    "adversarial": {
+      "R@10": 0.5359,
+      "hit@1": 0.2803,
+      "n": 446
+    },
+    "multi-hop": {
+      "R@10": 0.5862,
+      "hit@1": 0.3341,
+      "n": 841
+    },
+    "open-domain": {
+      "R@10": 0.3596,
+      "hit@1": 0.1124,
+      "n": 89
+    },
+    "single-hop": {
+      "R@10": 0.548,
+      "hit@1": 0.1851,
+      "n": 281
+    },
+    "temporal": {
+      "R@10": 0.65,
+      "hit@1": 0.35,
+      "n": 320
+    }
+  },
+  "dataset": "snap-research/locomo locomo10.json",
+  "hit@1": 0.2934,
+  "questions": 1977,
+  "records_ingested": 5882,
+  "retriever": "recall(ppr+mmr+heat)",
+  "sha256_verified": true
+}

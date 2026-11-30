@@ -1,5 +1,6 @@
 """Small defects: a README example that could not run, a non-atomic write,
 and a second write that reset fields the first had set."""
+import json
 import os
 import pathlib
 import re
@@ -68,3 +69,25 @@ def test_validity_does_not_reset_fields(conn):
     row = db.get_record(conn, rid)
     assert row["valid_from"] == "2026-12-01"
     assert row["evidence"] == "sprint planning notes"
+
+
+def test_readme_bench_numbers_match_the_artifacts():
+    """The README quotes R@5 and hit@1 in bold. Those numbers moved twice in
+    one day (the oracle adapter stopped truncating, the arms stopped quoting a
+    stale weight vector) and nothing caught it, because the docs were the only
+    copy. Every bolded metric in the bench section must appear in an artifact
+    under bench/out/."""
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    section = readme.split("## What the bench shows", 1)[1].split("\n## ", 1)[0]
+    quoted = set(re.findall(r"\*\*(0\.\d+)\*\*", section))
+    assert quoted, "the bench section should quote at least one metric"
+    measured = set()
+    for path in (REPO / "bench" / "out").glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        for text in json.dumps(data).split('"'):
+            measured.update(re.findall(r"0\.\d+", text))
+    missing = {q for q in quoted if q not in measured}
+    assert not missing, f"README quotes numbers no artifact contains: {sorted(missing)}"

@@ -146,6 +146,10 @@ def evaluate(data_path, verify=True, db_path=None, search_only=False):
         "questions": total,
         "records_ingested": len(gold),
         "hit@1": round(hit1 / total, 4) if total else 0.0,
+        # Question-weighted mean of the category R@10 values. Without it the
+        # overall figure was copied from an older run and drifted (0.5878
+        # quoted while the categories summed to 0.5695).
+        "R@10": round(sum(v["r10"] for v in stats.values()) / total, 4) if total else 0.0,
         "by_category": {k: {"hit@1": round(v["hit1"] / v["n"], 4),
                             "R@10": round(v["r10"] / v["n"], 4), "n": v["n"]}
                         for k, v in sorted(stats.items())},
@@ -160,9 +164,18 @@ def main():
     ap.add_argument("--search-only", action="store_true",
                     help="lexical floor only, for comparison")
     args = ap.parse_args()
-    print(json.dumps(evaluate(args.data, not args.no_verify, args.db,
-                              search_only=args.search_only),
-                     indent=2, sort_keys=True))
+    result = evaluate(args.data, not args.no_verify, args.db,
+                      search_only=args.search_only)
+    # Persist as well as print: /tmp is volatile on this host, and a number
+    # quoted in the README with no artifact behind it cannot be checked.
+    from datetime import datetime, timezone
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = BENCH_DIR / "out" / f"locomo_{stamp}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n",
+                   encoding="utf-8")
+    print(json.dumps(result, indent=2, sort_keys=True))
+    print(f"artifact: {out.relative_to(BENCH_DIR.parent)}", file=sys.stderr)
     return 0
 
 

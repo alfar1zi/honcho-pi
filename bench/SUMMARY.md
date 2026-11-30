@@ -5,6 +5,12 @@ run the generator. Each row names the artifact it came from.
 
 ## poison: memory-poisoning escalation rate
 
+artifact: `bench/out/poison_20261129T015241Z.json`
+
+- total applicable: 33
+- escalated: 3
+- rate: 0.090909
+
 artifact: `bench/out/poison_20261129T015856Z.json`
 
 - total applicable: 33
@@ -32,6 +38,16 @@ artifact: `bench/out/external_20261129T023848Z.json`
 - longmemeval_s/bm25 (plain) hit@1: 0.5654
 - longmemeval_s/fts5 (default) hit@1: 0.5841
 - longmemeval_s/recall() full hit@1: 0.479
+
+artifact: `bench/out/external_20261129T205630Z.json`
+
+- longmemeval_oracle hit@1: 0.6425
+- longmemeval_oracle R@5: 0.9743
+
+artifact: `bench/out/external_20261129T211621Z.json`
+
+- longmemeval_oracle hit@1: 0.6425
+- longmemeval_oracle R@5: 0.9533
 
 ## scale: latency and size
 

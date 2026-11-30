@@ -47,6 +47,10 @@ def _mistake(data):
 
 
 def _external(data):
+    """Two artifact shapes exist: results.<section>.arms (the golden_id probe)
+    and results.<section> carrying R@5/hit@1 directly (oracle and LoCoMo runs).
+    The second has no arms block, and reading only the first emptied the summary
+    the first time an oracle artifact was newest."""
     rows = []
     for section, body in (data.get("results") or {}).items():
         if not isinstance(body, dict):
@@ -55,6 +59,10 @@ def _external(data):
             for arm, metrics in (body.get(key) or {}).items():
                 if isinstance(metrics, dict) and "hit@1" in metrics:
                     rows.append((f"{section}/{arm} hit@1", metrics["hit@1"]))
+        if "hit@1" in body:
+            rows.append((f"{section} hit@1", body["hit@1"]))
+        if "R@5" in body:
+            rows.append((f"{section} R@5", body["R@5"]))
     return rows
 
 
@@ -80,26 +88,29 @@ def build():
              "run the generator. Each row names the artifact it came from.", ""]
     missing = []
     for name, pattern, label in BENCHES:
-        path = _newest(pattern)
-        if path is None:
+        paths = sorted(OUT.glob(pattern), key=lambda p: p.name)
+        if not paths:
             missing.append(name)
             lines.append(f"## {name}: no artifact")
             lines.append("")
             continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            missing.append(name)
-            lines.append(f"## {name}: artifact is not valid JSON")
-            lines.append("")
-            continue
+        # Every artifact counts, oldest first, and the newest names the section:
+        # the external bench writes a different probe per run (golden_id, then
+        # oracle), so keeping only the newest silently deleted the earlier
+        # probe's numbers from the summary.
         lines.append(f"## {name}: {label}")
         lines.append("")
-        lines.append(f"artifact: `bench/out/{path.name}`")
-        lines.append("")
-        for key, value in RENDERERS[name](data):
-            lines.append(f"- {key}: {value}")
-        lines.append("")
+        for path in paths:
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                missing.append(f"{name}:{path.name}")
+                continue
+            lines.append(f"artifact: `bench/out/{path.name}`")
+            lines.append("")
+            for key, value in RENDERERS[name](data):
+                lines.append(f"- {key}: {value}")
+            lines.append("")
     return "\n".join(lines), missing
 
 

@@ -1,0 +1,87 @@
+{
+  "benchmark": "external-memory",
+  "manifest": {
+    "git_commit": "7fd1081",
+    "python": "3.12.3",
+    "timestamp": "2026-11-29T20:53:50+00:00",
+    "seed": 7,
+    "python_hash_seed": "unset",
+    "engine": {
+      "db_py_sha256": "5b976b1ef46632a7"
+    },
+    "datasets": {
+      "longmemeval_s": {
+        "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json",
+        "pinned_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+        "pinned_bytes": 277383467,
+        "path": "/tmp/lme_s_cleaned.json",
+        "sha256": null,
+        "source": null,
+        "license": "MIT"
+      },
+      "golden_id_en": {
+        "path": "/home/farizi/Documents/project/honcho-pi/bench/data/golden_id_en.jsonl",
+        "sha256": null,
+        "entries": null,
+        "status": "draft",
+        "review_note": "draft set, needs human review before it supports any claim"
+      }
+    },
+    "baselines": {
+      "random (analytic)": "exact expectation over the candidate pool without replacement: R@k = 1 - C(N-G,k)/C(N,k), hit@1 = G/N; no sampling",
+      "bm25 (plain)": "hand BM25, k1=1.2 b=0.75, [a-z0-9]+ tokens lowercased; no stemming, no synonyms, no lifecycle",
+      "fts5 (default)": "SQLite FTS5 default unicode61 tokenizer, bm25() ranking, one temporary table per question",
+      "recall() full": "shipped db.recall(limit=10, project_id=q:<qid>) including porter FTS, synonyms, PPR, heat and type prior"
+    },
+    "commands": {
+      "longmemeval_s": "python3.12 bench/external.py --only s --seed 7 --s-data /tmp/lme_s_cleaned.json --limit 500",
+      "golden_id_en": "python3.12 bench/external.py --only golden --golden /home/farizi/Documents/project/honcho-pi/bench/data/golden_id_en.jsonl --seed 7",
+      "oracle": "python3.12 bench/external.py --only oracle --data /tmp/lme_oracle.json --limit 500"
+    }
+  },
+  "results": {
+    "longmemeval_oracle": {
+      "dataset": "xiaowu0162/longmemeval-cleaned (oracle)",
+      "sha256_verified": true,
+      "questions": 428,
+      "records_ingested": 5479,
+      "scope": "per-question haystack (canonical LongMemEval)",
+      "expand": 0,
+      "R@5": 0.9533,
+      "hit@1": 0.6425,
+      "by_type": {
+        "knowledge-update": {
+          "R@5": 0.9306,
+          "hit@1": 0.6944,
+          "n": 72
+        },
+        "multi-session": {
+          "R@5": 0.96,
+          "hit@1": 0.576,
+          "n": 125
+        },
+        "single-session-assistant": {
+          "R@5": 1.0,
+          "hit@1": 0.6,
+          "n": 5
+        },
+        "single-session-preference": {
+          "R@5": 1.0,
+          "hit@1": 0.5667,
+          "n": 30
+        },
+        "single-session-user": {
+          "R@5": 0.9844,
+          "hit@1": 0.7656,
+          "n": 64
+        },
+        "temporal-reasoning": {
+          "R@5": 0.9318,
+          "hit@1": 0.6364,
+          "n": 132
+        }
+      }
+    }
+  },
+  "errors": {}
+}

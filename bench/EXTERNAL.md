@@ -38,29 +38,34 @@ and are not comparable. No "we beat Zep" claim is made or implied.
 | Question type | n | R@5 | hit@1 |
 |---|---:|---:|---:|
 | single-session-assistant | 5 | 1.0000 | 0.6000 |
-| **single-session-preference** | 30 | **1.0000** | **0.5000** |
-| multi-session | 125 | 0.9680 | 0.5680 |
-| single-session-user | 64 | 0.9844 | 0.7500 |
+| **single-session-preference** | 30 | **1.0000** | **0.5667** |
+| single-session-user | 64 | 0.9844 | 0.7656 |
+| multi-session | 125 | 0.9600 | 0.5760 |
 | knowledge-update | 72 | 0.9306 | 0.6944 |
-| temporal-reasoning | 132 | 0.9318 | 0.6288 |
-| **Overall** | **428** | **0.9556** | **0.6285** |
+| temporal-reasoning | 132 | 0.9318 | 0.6364 |
+| **Overall** | **428** | **0.9533** | **0.6425** |
+
+These moved from R@5 0.9556 / hit@1 0.6285 when the adapter stopped writing
+`text[:4000]`. That slice truncated a turn and, after the store began refusing
+records over 2000 chars, aborted the run; turns are now split at a word
+boundary. Same 428 questions, same gold rule.
 
 ## Reading the result
 
 - Internal R@5=1.0 was saturated by construction (queries derived from the
   same records). This external probe uses human-authored questions and
-  canonical gold labels, so it can and does fail: overall R@5 0.9556 and
-  hit@1 0.6285.
-- Every category retrieves its gold turn in the top 5 at >= 0.93. The
-  differentiator is rank-1: single-session-user 0.7500 vs multi-session
-  0.5680 -- multi-session needs synthesis across turns, so no single turn
-  dominates, which is expected.
+  canonical gold labels, so it can and does fail: overall R@5 0.9533 and
+  hit@1 0.6425.
+- Every category retrieves its gold turn in the top 5 at >= 0.93 (lowest
+  0.9306, knowledge-update). The differentiator is rank-1:
+  single-session-user 0.7656 vs multi-session 0.5760 -- multi-session needs
+  synthesis across turns, so no single turn dominates, which is expected.
 - An earlier adapter revision reported preference R@5 0.1333; that was an
   artifact of mixing 500 unrelated haystacks into one candidate pool, not
   an engine defect. Corrected by scoping recall to the question's own
   haystack, per the canonical evaluator. No engine change was made for it.
 - Freshness/update correctness remains separately measured by the internal
-  harness (4/4, ~8ms); this external split has a knowledge-update category
+  harness (4/4, ~9ms); this external split has a knowledge-update category
   (0.9306 R@5) that confirms the same path on human-authored questions.
 
 ## Reproduce
@@ -139,16 +144,20 @@ temporal path is exercised instead of inert.
   (10 dialogues stay separate, as in the canonical setup)
 - 5,882 turns ingested; 1,977 QA items scored
 
+This is the `search()` (lexical) arm. The `recall()` arm the MCP server serves
+scores hit@1 0.2934 with the same five categories at R@10 0.5359 / 0.5862 /
+0.3596 / 0.5480 / 0.6500.
+
 | Category | n | hit@1 | R@10 |
 |---|---:|---:|---:|
 | temporal | 320 | 0.4562 | 0.7031 |
 | multi-hop | 841 | 0.4007 | 0.6742 |
-| adversarial | 446 | 0.3700 | 0.6020 |
+| adversarial | 446 | 0.3700 | 0.6749 |
 | open-domain | 89 | 0.2022 | 0.4157 |
 | single-hop | 281 | 0.1957 | 0.6050 |
-| **Overall** | **1,977** | **0.3647** | **--** |
+| **Overall** | **1,977** | **0.3647** | **0.6576** |
 
-### Why this is much lower than LongMemEval (0.9556 R@5)
+### Why this is much lower than LongMemEval (0.9533 R@5)
 
 Not a contradiction -- a different question. LongMemEval-oracle asks whether
 the evidence turn is retrievable when the question was authored from that
@@ -159,7 +168,7 @@ that gap; the low score is an honest measurement of the lexical ceiling,
 and it is the strongest argument yet for the optional semantic boundary
 that the zero-dependency rule keeps parked.
 
-This also confirms the audit's methodological finding: R@5 0.9556 was a
+This also confirms the audit's methodological finding: R@5 0.9533 was a
 lexical number, not a quality number.
 
 ### Cost note

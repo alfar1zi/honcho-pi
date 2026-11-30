@@ -272,24 +272,37 @@ omp-memory analyze                          # derive INFERENCE rows from logs
 Measured, not claimed. Two tiers, kept separate because their metrics are not comparable:
 
 **External, labeled** (`bench/EXTERNAL.md`, two datasets, SHA-pinned). LongMemEval
-oracle, 428 scored questions: evidence retrieval R@5 **0.9556**, hit@1 **0.6285**,
-every category >= 0.93 R@5. `--expand 5` lifts R@5 to **0.9836** (hit@1 unchanged,
-cost unchanged) because the gold turn is often adjacent to a hit rather than the
-hit itself. LoCoMo (1,977 QA, per-turn gold), measured through
+oracle, 428 scored questions: evidence retrieval R@5 **0.9533**, hit@1 **0.6425**,
+every category >= 0.93 R@5 (lowest 0.9306). `--expand 5` lifts R@5 to **0.9743**
+(hit@1 unchanged, cost unchanged) because the gold turn is often adjacent to a hit
+rather than the hit itself. LoCoMo (1,977 QA, per-turn gold), measured through
 `recall()` which is what the MCP server serves: hit@1 **0.2934**, R@10
-**0.5878**; the same probe run through `search()` (lexical only) gives **0.3647**
-and 0.5190. The gap is real and open: `search()` orders by bm25 while `recall()`
-scores a matched-term fraction, so they disagree about which single row is best.
+**0.5695**; the same probe run through `search()` (lexical only) gives **0.3647**
+and 0.6576. Both R@10 figures are the 1,977-question mean of the five category
+R@10 values; the earlier 0.5878 was carried over from a run whose hit@1 was
+0.2630 and never recomputed. The gap is real and open: `search()` orders by bm25
+while `recall()` scores a matched-term fraction, so they disagree about which
+single row is best.
 Forcing `recall()` to lead with the bm25 row was measured at 0.3060 and then
 rejected, because it returned `limit+1` rows and put a superseded, stale,
 unverified record above its attested replacement. This measures **evidence
 retrieval**, not QA accuracy or F1; no vendor comparison is implied.
 
+The oracle numbers moved from R@5 0.9556 / hit@1 0.6285 because the adapter used
+to write `text[:4000]`, which both truncated a turn and, once the store began
+refusing records over 2000 chars, aborted the run outright. Turns are now split at
+a word boundary, so a long turn contributes several rows and no text is dropped.
+The 428-question count is unchanged.
+
 **Internal, self-referential** (`bench/RESULTS.md`, pinned synthetic corpus):
-update-correctness 4/4, freshness ~8ms, R@5=1.0 saturated -- useful for
+update-correctness 4/4, freshness ~9ms, R@5=1.0 saturated -- useful for
 regression and latency, NOT a quality claim. Five ranking arms raced on
 partial-evidence probes; incumbent wins, PPR earns +0.01 hit@1 over no-PPR.
 No weight changes without a run that beats the incumbent.
+
+The arms quote the shipped `RECALL_WEIGHTS` instead of a copied literal. They had
+drifted to 0.70/0.25 while the engine shipped 0.88/0.07, so every arm was racing a
+ranker nobody runs; a test now fails if that link is cut.
 
 Published numbers (Zep freshness 162.7s / 8-of-24 updates; mem0 v3 ADD-only)
 come from vendor reports and are **not** directly comparable to our metrics.

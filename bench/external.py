@@ -541,12 +541,17 @@ def evaluate(data_path, limit=500, verify=True, db_path=None, expand=0):
             # text can occur in two questions with different gold labels.
             # A content-addressed id with project_id=sid would merge them
             # and silently drop 72 questions (500 -> 428).
-            rid = db.upsert_record(conn, rtype="FACT", content=text[:4000],
-                                   evidence=f"session={sid} gold={int(is_gold)}",
-                                   source="longeval-oracle",
-                                   project_id=f"q:{qid}",
-                                   happened_at=when)
-            turn_ids.setdefault(qid, set()).add(rid)
+            # The old `text[:4000]` both truncated and broke: the store
+            # refuses a record over MAX_RECORD_CHARS, so one 3268-char turn
+            # aborted the whole run. Split at a word boundary instead, and
+            # every chunk of a gold turn counts as that turn.
+            for piece in chunk_text(text):
+                rid = db.upsert_record(conn, rtype="FACT", content=piece,
+                                       evidence=f"session={sid} gold={int(is_gold)}",
+                                       source="longeval-oracle",
+                                       project_id=f"q:{qid}",
+                                       happened_at=when)
+                turn_ids.setdefault(qid, set()).add(rid)
     conn.commit()
 
     r5 = hit1 = total = 0
