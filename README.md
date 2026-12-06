@@ -336,6 +336,32 @@ a 400-char minimum so an almost-empty session does not inject noise. The injecte
 is wrapped in `BEGIN/END HANDOFF EVIDENCE` markers and labelled data, because
 a model given an unmarked block will happily invent its contents.
 
+## Memory across subagents
+
+A delegated worker shares the parent's memory by construction: omp hands a
+subagent the parent's MCP manager rather than spawning a second server
+(`sdk.ts`, `mcpToolScope`), so every `recall` a child runs sees exactly what
+the parent wrote, and nothing from another session. Verified on the live
+store: `recall(session_id=X)` narrows 10 hits to 0, no session spans two
+projects, and the median session holds 5 records.
+
+What a child cannot do is say which record it derived from, because the
+transcript is shared and the request carries no identity. So `remember`
+takes `parent`:
+
+```json
+{"content": "the EU queue broker needs a 3-node quorum",
+ "type": "FACT", "parent": "<record id from the parent's recall>"}
+```
+
+The child's row then points at its root, `parent_id` is indexed, and the
+association graph already weights those edges, so a child's fact ranks with
+the record it came from instead of beside it. Omitting `parent` writes a
+root, which is what every non-delegated call does.
+
+Isolation is per session and stays intact: a child writes into the parent's
+session, never into a sibling's, and `project` still filters.
+
 ## Connect your agent
 
 **MCP client** (Claude Code, Codex, Cursor, ...): the JSON block from [Quick start](#quick-start).
@@ -417,7 +443,8 @@ score exactly. There is no approximation to disagree with the ranking.
 Measured from the running code, not from this file.
 
 **MCP tools (8):** `recall` (query, limit, type, project, session,
-verified_only, min_confidence, brief, as_of, expand, explain), `remember`,
+verified_only, min_confidence, brief, as_of, expand, explain), `remember`
+(content, type, evidence, confidence, tags, project, session, parent, ...),
 `reinforce`, `forget`, `stats`, `maintenance` (11 ops), `digest`, `handoff`.
 
 **CLI (22 commands):** capture, search, recap, context, reinforce, promote,

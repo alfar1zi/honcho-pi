@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from omp_memory import db
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC = REPO_ROOT / "src"
 
@@ -279,3 +281,40 @@ def test_maintenance_sleep_op(server):
                              "confidence": 0.6})
     report = server.call("maintenance", {"op": "sleep", "apply": True})
     assert '"apply": true' in report
+
+
+def test_subagent_record_links_to_parent(server):
+    """A delegated slice must name the record it derives from.
+
+    Subagents share the parent's MCP process and its session, so a child's
+    write lands in the same transcript with nothing to say which record it
+    came from. `parent` is that link: the chain is explicit instead of
+    inferred, and a later reader can walk it.
+    """
+    parent = server.call("remember", {
+        "content": "the queue broker is rabbitmq in the EU region",
+        "type": "DECISION", "evidence": "ops runbook",
+    })
+    pid = re.search(r"id=([0-9a-f]+)", parent).group(1)
+
+    child = server.call("remember", {
+        "content": "the EU queue broker needs a 3-node quorum",
+        "type": "FACT", "evidence": "capacity test 12",
+        "parent": pid,
+    })
+    cid = re.search(r"id=([0-9a-f]+)", child).group(1)
+    assert f"Stored FACT id={cid}" in child
+
+    conn = db.connect(server.db_path)
+    row = db.get_record(conn, cid)
+    assert row["parent_id"] == pid, "the child must carry the parent's id"
+    assert db.get_record(conn, pid)["parent_id"] == "", "the parent stays a root"
+
+
+def test_parent_is_optional(server):
+    """Omitting it must not change the write: most records are roots."""
+    out = server.call("remember", {"content": "the staging cluster is arm64",
+                                   "type": "FACT"})
+    rid = re.search(r"id=([0-9a-f]+)", out).group(1)
+    conn = db.connect(server.db_path)
+    assert db.get_record(conn, rid)["parent_id"] == ""

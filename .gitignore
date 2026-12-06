@@ -31,3 +31,6 @@ web/data/graph.json
 
 # Packaged web assets are copied from web/dist at build time.
 src/omp_memory/web/
+
+# graphify local cache
+graphify-out/

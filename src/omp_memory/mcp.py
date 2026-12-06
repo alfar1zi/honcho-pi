@@ -405,6 +405,7 @@ def tool_remember(args: Dict[str, Any], user: str = "") -> str:
             about_peer=str(args.get("about_peer") or ""),
             importance=_as_float(args.get("importance"), 0.5),
             cue=str(args.get("cue") or ""),
+            parent_id=str(args.get("parent") or ""),
         )
         rid = result["id"]
         # Temporal validity + code anchor (v15): set after the write so the
@@ -650,6 +651,11 @@ TOOLS: List[Dict[str, Any]] = [
                 "project": {"type": "string"},
                 "source": {"type": "string"},
                 "session": {"type": "string"},
+                "parent": {"type": "string",
+                           "description": ("Record id this one derives from. A subagent "
+                                           "delegated one slice of a task writes with the "
+                                           "parent's record here, so the chain is explicit "
+                                           "instead of inferred from the session.")},
                 "importance": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.5,
                                "description": "How much this intent matters (INTENT records)."},
                 "cue": {"type": "string", "description": "Trigger phrase that surfaces an INTENT on recall."},
