@@ -767,8 +767,10 @@ def cmd_hook(args) -> int:
     if report.get("skipped"):
         print(f"[honcho] {report['skipped']}", file=sys.stderr)
         return 0
-    print(f"[honcho] captured: {json.dumps({k: report.get(k) for k in
-          ('written', 'staged', 'quarantined')})}", file=sys.stderr)
+    # A newline inside an f-string expression is PEP 701 (3.12+); 3.10 and
+    # 3.11 reject the whole module at import, so CI never reached a test.
+    counts = {k: report.get(k) for k in ("written", "staged", "quarantined")}
+    print(f"[honcho] captured: {json.dumps(counts)}", file=sys.stderr)
     return 0
 
 def cmd_digest(args) -> int:

@@ -176,3 +176,17 @@ def test_concurrent_threads_share_one_db_path(tmp_path, mcp_mod):
         "SELECT COUNT(*) FROM records WHERE content LIKE 'concurrent fact%'"
     ).fetchone()[0]
     assert count == 8, count
+
+def test_checksum_mismatch_is_transient_not_corruption():
+    """An FTS5 checksum mismatch from a concurrent writer must not read as rot.
+
+    Eight threads opening the same path at once produced "fts5: checksum
+    mismatch for table records_fts" on Python 3.10 / SQLite 3.53. The string
+    was not in the retry set, so init_db declared the file corrupt and
+    restored a backup: a spurious DatabaseError, though the file was never
+    damaged. The retry set is the contract this locks.
+    """
+    from omp_memory import db
+
+    assert "checksum mismatch" in db._TRANSIENT_CHECK_MARKS
+    assert "malformed" in db._TRANSIENT_CHECK_MARKS

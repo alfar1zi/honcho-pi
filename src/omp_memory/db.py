@@ -648,16 +648,26 @@ def _has_new_columns(conn: sqlite3.Connection) -> bool:
     return {"importance", "cue", "superseded_by"} <= cols
 
 
+_TRANSIENT_CHECK_MARKS = ("malformed", "checksum mismatch")
+
+
 def _run_check(conn: sqlite3.Connection, pragma: str) -> bool:
     """Run one integrity pragma; only real corruption counts as failure.
 
-    Two failure shapes here are contention, not a corrupt file:
+    Three failure shapes here are contention, not a corrupt file:
     - "database is locked"/"busy": a concurrent writer holds the lock.
     - "malformed inverted index": an FTS5 shadow table is mid-write by
       another connection. quick_check's scan is not snapshot-safe across a
       concurrent FTS transaction even in WAL, so the verdict is transient.
-      It is retried, then arbitrated by fts5's own integrity-check command,
-      which is the canonical verdict for the index.
+    - "fts5: checksum mismatch for table ...": the same race seen from the
+      other side. It was NOT in the retry set, so eight threads opening at
+      once on Python 3.10 / SQLite 3.53 made init_db declare the file corrupt
+      and restore a backup (measured: 3 of 8 threads failing, 0 rows lost but
+      a spurious DatabaseError). Python 3.12 / SQLite 3.45 did not reproduce
+      it, which is why CI was green locally and red on 3.10.
+
+    All three are retried, then arbitrated by fts5's own integrity-check
+    command, which is the canonical verdict for the index.
     """
     for attempt in range(8):
         try:
@@ -665,7 +675,7 @@ def _run_check(conn: sqlite3.Connection, pragma: str) -> bool:
             value = str(row[0]) if row else "ok"
             if value == "ok":
                 return True
-            if "malformed" in value:
+            if any(mark in value for mark in _TRANSIENT_CHECK_MARKS):
                 if attempt < 7:
                     time.sleep(0.1)
                     continue
