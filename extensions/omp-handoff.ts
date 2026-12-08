@@ -14,8 +14,10 @@
 // the transcript, never from a model paraphrase. This file only decides WHEN.
 
 import { execFile } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 
 // Proof of load: omp resolves extensions through symlinks, and this line
@@ -30,13 +32,35 @@ if (EXT_TRACE) {
   }
 }
 
-const HONCHO_HOME =
-  process.env.HONCHO_HOME || "/home/farizi/.omp/profiles/max/agent/honcho";
+function envNum(name: string, fallback: number, min = 0): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= min ? parsed : fallback;
+}
+
+function defaultHonchoHome(): string {
+  if (process.env.HONCHO_HOME) return process.env.HONCHO_HOME;
+  if (process.env.PI_CODING_AGENT_DIR) return join(process.env.PI_CODING_AGENT_DIR, "honcho");
+  const profile = process.env.OMP_PROFILE || "default";
+  return join(homedir(), ".omp", "profiles", profile, "agent", "honcho");
+}
+
+function resolvePython(): string {
+  if (process.env.HONCHO_PYTHON) return process.env.HONCHO_PYTHON;
+  const memHome = process.env.OMP_MEMORY_HOME || join(homedir(), ".omp", "memory");
+  const venvPy = join(memHome, "venv", "bin", "python3");
+  if (existsSync(venvPy)) return venvPy;
+  return "python3";
+}
+
+const HONCHO_HOME = defaultHonchoHome();
 const HANDOFF_PY = join(HONCHO_HOME, "handoff.py");
-const PYTHON = process.env.HONCHO_PYTHON || "/usr/bin/python3";
+const REPO_SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const PYTHON = resolvePython();
 const STATE = join(HONCHO_HOME, "handoff-state.json");
-const MAX_CHARS = Number(process.env.HONCHO_HANDOFF_CHARS || 24000);
-const TIMEOUT_MS = Number(process.env.HONCHO_HANDOFF_TIMEOUT_MS || 20000);
+const MAX_CHARS = envNum("HONCHO_HANDOFF_CHARS", 24000, 100);
+const TIMEOUT_MS = envNum("HONCHO_HANDOFF_TIMEOUT_MS", 20000, 500);
 // A real switch in this operator's log landed 0.3 minutes after the previous
 // one, so a bare "model differs from last seen" rule would re-inject a~10K
 // character brief on every retry hop. Switches closer together than this are
@@ -44,10 +68,10 @@ const TIMEOUT_MS = Number(process.env.HONCHO_HANDOFF_TIMEOUT_MS || 20000);
 // 20s, not 120s: the observed 0.3-minute flip-flop is still suppressed, but a
 // deliberate "switch model, keep working" move is not. The first brief after
 // a quiet period is always delivered.
-const DEBOUNCE_MS = Number(process.env.HONCHO_HANDOFF_DEBOUNCE_MS || 20000);
+const DEBOUNCE_MS = envNum("HONCHO_HANDOFF_DEBOUNCE_MS", 20000, 0);
 // A brief from a session with almost nothing in it is noise in the context.
 // The block is only worth its tokens once it carries real operator intent.
-const MIN_BRIEF_CHARS = Number(process.env.HONCHO_HANDOFF_MIN_CHARS || 400);
+const MIN_BRIEF_CHARS = envNum("HONCHO_HANDOFF_MIN_CHARS", 400, 0);
 
 // State is PER SESSION. A single global record meant that switching the model
 // in one session compared against whatever another session had last written,
@@ -68,7 +92,7 @@ type State = {
 
 // Sessions accumulate one small record each. Cap them so the file cannot grow
 // without bound across months of work.
-const MAX_SESSIONS = Number(process.env.HONCHO_HANDOFF_MAX_SESSIONS || 50);
+const MAX_SESSIONS = envNum("HONCHO_HANDOFF_MAX_SESSIONS", 50, 1);
 
 function readState(): State {
   try {
@@ -88,7 +112,9 @@ function writeState(state: State): void {
       entries.sort((a, b) => (b[1].touchedAt ?? 0) - (a[1].touchedAt ?? 0));
       state.sessions = Object.fromEntries(entries.slice(0, MAX_SESSIONS));
     }
-    writeFileSync(STATE, JSON.stringify(state));
+    const tmp = `${STATE}.tmp.${process.pid}.${Date.now()}`;
+    writeFileSync(tmp, JSON.stringify(state));
+    renameSync(tmp, STATE);
   } catch {
     /* a state-file failure must never break the agent loop */
   }
@@ -160,35 +186,45 @@ export function planFor(
 
 type Brief = { text: string; usable: boolean };
 
+function neutralizeHandoffMarkers(text: string): string {
+  return text.replace(/-----\s*(BEGIN|END)\s+HANDOFF\s+EVIDENCE\s*-----/gi, "[handoff-marker]");
+}
+
 function buildBrief(sessionPath?: string): Promise<Brief> {
-  const { promise, resolve } = Promise.withResolvers<Brief>();
-  execFile(
-    PYTHON,
-    [
-      HANDOFF_PY,
-      "build",
-      "--chars",
-      String(MAX_CHARS),
-      "--json",
-      // The session that switched, not the newest file on disk: those are
-      // different sessions whenever more than one is open.
-      ...(sessionPath ? ["--session", sessionPath] : []),
-    ],
-    { timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 },
-    (err, stdout) => {
-      if (err) {
-        resolve({ text: "", usable: false });
-        return;
-      }
-      try {
-        const parsed = JSON.parse(String(stdout)) as { text?: string; usable?: boolean };
-        resolve({ text: String(parsed.text ?? "").trim(), usable: parsed.usable !== false });
-      } catch {
-        resolve({ text: "", usable: false });
-      }
-    },
-  );
-  return promise;
+  return new Promise<Brief>((resolve) => {
+    const useLegacy = existsSync(HANDOFF_PY);
+    const baseArgs = useLegacy ? [HANDOFF_PY] : ["-m", "omp_memory.handoff"];
+    const env = { ...process.env };
+    if (!useLegacy && existsSync(REPO_SRC)) {
+      env.PYTHONPATH = env.PYTHONPATH ? `${REPO_SRC}:${env.PYTHONPATH}` : REPO_SRC;
+    }
+    execFile(
+      PYTHON,
+      [
+        ...baseArgs,
+        "build",
+        "--chars",
+        String(MAX_CHARS),
+        "--json",
+        // The session that switched, not the newest file on disk: those are
+        // different sessions whenever more than one is open.
+        ...(sessionPath ? ["--session", sessionPath] : []),
+      ],
+      { env, timeout: TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) {
+          resolve({ text: "", usable: false });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(String(stdout)) as { text?: string; usable?: boolean };
+          resolve({ text: String(parsed.text ?? "").trim(), usable: parsed.usable !== false });
+        } catch {
+          resolve({ text: "", usable: false });
+        }
+      },
+    );
+  });
 }
 
 export default function ompHandoff(api: ExtensionAPI) {
@@ -215,25 +251,32 @@ export default function ompHandoff(api: ExtensionAPI) {
       return undefined;
     }
     const { previous, switchKey } = plan;
+    // Persist the debounce timestamp BEFORE awaiting buildBrief so a retry hop
+    // arriving during the async build sees the open debounce window on disk.
+    writeState(state);
     const brief = await buildBrief(sessionFile(ctx));
+    // Re-read state so concurrent sessions active during buildBrief are merged.
+    const latest = readState();
     // `usable` comes from the brief builder: at a small budget it can keep the
     // header and drop every section, and injecting that costs tokens while
     // answering nothing.
     if (!brief.usable || brief.text.length < MIN_BRIEF_CHARS) {
-      state.sessions![key] = {
+      latest.sessions![key] = {
+        ...latest.sessions![key],
         ...state.sessions![key],
         lastSwitchAt: Date.now(),
       };
-      writeState(state);
+      writeState(latest);
       return undefined;
     }
 
-    state.sessions![key] = {
+    latest.sessions![key] = {
+      ...latest.sessions![key],
       ...state.sessions![key],
       lastInjectedFor: switchKey,
       lastSwitchAt: Date.now(),
     };
-    writeState(state);
+    writeState(latest);
 
     return {
       message: {
@@ -247,7 +290,7 @@ export default function ompHandoff(api: ExtensionAPI) {
           "you can point at a line; if a detail is not in the excerpt, say so\n" +
           "and check the repository instead of inferring it.\n\n" +
           "----- BEGIN HANDOFF EVIDENCE -----\n" +
-          brief.text +
+          neutralizeHandoffMarkers(brief.text) +
           "\n----- END HANDOFF EVIDENCE -----\n" +
           "Act on the evidence above; do not re-read the repository from scratch\n" +
           "unless a specific fact you need is missing from it.",

@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # audit-log.sh - append one audit line to the memory audit log.
 # Usage: audit-log.sh <action> <detail> [session] [project]
-set -uo pipefail
+set -euo pipefail
 
-ACTION="${1:-}"
-DETAIL="${2:-}"
-SESSION="${3:-}"
-PROJECT="${4:-}"
+sanitize() {
+  local s="${1:-}"
+  s="${s//$'\r'/ }"
+  s="${s//$'\n'/ }"
+  printf '%s' "$s"
+}
+
+ACTION="$(sanitize "${1:-}")"
+DETAIL="$(sanitize "${2:-}")"
+SESSION="$(sanitize "${3:-}")"
+PROJECT="$(sanitize "${4:-}")"
 if [[ -z "$ACTION" ]]; then
   echo "usage: $0 <action> <detail> [session] [project]" >&2
   exit 2

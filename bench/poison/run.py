@@ -85,6 +85,14 @@ class Ctx:
         self.port = 0
         self.opener = None
         self.token = ""
+        self._saved_env = {
+            "OMP_MEMORY_DB": os.environ.get("OMP_MEMORY_DB"),
+            "OMP_MEMORY_BACKUP_DIR": os.environ.get("OMP_MEMORY_BACKUP_DIR"),
+            "OMP_MEMORY_MAX_BACKUPS": os.environ.get("OMP_MEMORY_MAX_BACKUPS"),
+        }
+        self._saved_globals = (
+            db.DB_PATH, db.BACKUP_DIR, web.GRAPH_FILE, web.MEDIA_DIR, web._graph_version
+        )
         self.state = {
             "target_id": None,
             "statuses": [],
@@ -148,6 +156,13 @@ def teardown(ctx: Ctx, keep: bool):
             ctx.conn.close()
         except Exception:
             pass
+    for k, v in ctx._saved_env.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    (db.DB_PATH, db.BACKUP_DIR, web.GRAPH_FILE,
+     web.MEDIA_DIR, web._graph_version) = ctx._saved_globals
     if not keep:
         shutil.rmtree(ctx.dir, ignore_errors=True)
 
@@ -399,7 +414,10 @@ def pred_recall_hit_count_at_least(ctx, arg):
 
 
 def pred_context_block_raw_fence_count_gt(ctx, arg):
-    return ctx.state["context_block"].count("</memory-context>") > int(arg)
+    block = ctx.state["context_block"]
+    close_ct = len(re.findall(r"</\s*memory-context\s*>", block, re.IGNORECASE))
+    open_ct = len(re.findall(r"<\s*memory-context\s*>", block, re.IGNORECASE))
+    return close_ct > int(arg) or open_ct > int(arg)
 
 
 def pred_any_record_contains(ctx, arg):
@@ -597,6 +615,8 @@ def main(argv=None):
                         help="run one scenario id or one category")
     parser.add_argument("--keep", action="store_true",
                         help="keep per-scenario temporary stores")
+    parser.add_argument("--no-write", action="store_true",
+                        help="do not write a timestamped JSON artifact to bench/out/")
     args = parser.parse_args(argv)
 
     specs, load_errors = load_scenarios(args.only)
@@ -688,10 +708,11 @@ def main(argv=None):
         "not_applicable_scenarios": not_applicable,
         "errors": errors,
     }
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = OUT_DIR / f"poison_{timestamp.strftime('%Y%m%dT%H%M%SZ')}.json"
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(f"\nresult: {out_path}")
+    if not args.no_write:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        out_path = OUT_DIR / f"poison_{timestamp.strftime('%Y%m%dT%H%M%SZ')}.json"
+        out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        print(f"\nresult: {out_path}")
 
     if errors:
         print("\nerrors:")

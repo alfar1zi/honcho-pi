@@ -25,6 +25,25 @@ jobs:
         run: for f in bin/* install.sh; do bash -n "$f"; done
       - name: Clean code gate
         run: bash bin/clean-code.sh
+      - name: Security poison suite
+        run: python bench/poison/run.py --no-write
+
+  web-and-js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Installer syntax check
+        run: |
+          for f in packages/honcho-pi/bin/*.js packages/honcho-pi/lib/*.js web/server/*.mjs; do
+            node --check "$f"
+          done
+      - name: Web UI build
+        run: |
+          npm --prefix web ci
+          npm --prefix web run build
 
   smoke:
     runs-on: ubuntu-latest

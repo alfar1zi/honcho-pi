@@ -32,7 +32,10 @@ Store one durable fact, decision, rule or correction.
 | `verified` | boolean | Ignored through this server; the operator attests instead. |
 | `confidence` | number | Capped at 0.65 for agent writes. |
 | `tags`, `project`, `session` | string | Grouping. |
-| `importance` | number | 0 to 1, affects decay. |
+| `about_peer` | string | Peer or person this record is about. |
+| `parent` | string | Parent record id this one derives from (subagent lineage). |
+| `importance` | number | 0 to 1, affects INTENT cue ranking. |
+| `cue` | string | Trigger phrase that surfaces an INTENT record on recall. |
 | `anchor_path` | string | File the record describes; its hash is recorded for later stale detection. |
 | `valid_from`, `valid_until` | string | ISO timestamps for a time-bounded fact. |
 
@@ -42,9 +45,9 @@ Record what happened after using a record.
 
 | Argument | Type | Meaning |
 |---|---|---|
-| `signal` | string, required | `success`, `failure`, `correction`, `decay`, `retrieval`. |
+| `signal` | string, required | `success`, `failure`, `correction`, `reinforce`, `decay`. |
 | `id` | string | Defaults to the single record from the last recall. |
-| `content` | string | Replacement text, `correction` only. |
+| `content` | string | Replacement text, `correction` only (max 2000 chars over MCP). |
 | `evidence` | string | Why the correction is true. |
 
 ## forget
@@ -68,8 +71,10 @@ recall events, sessions that called recall, and outcomes recorded.
 | `capture` | Extracts lessons from a session transcript. |
 | `ingest_md` | Imports omp `memories/**/*.md`. |
 | `review` | Returns candidate lessons and the rules to judge them by. |
-| `pending`, `approve`, `reject` | Staged writes waiting for a decision. |
-| `not_conflict` | Marks two records as not contradicting. |
+| `pending`, `approve`, `reject` | Staged writes waiting for a decision (`pending_id`; dangerous/quarantined rules require CLI approval). |
+| `not_conflict` | Marks two records (`a`, `b`) as not contradicting. |
+
+Additional optional arguments: `apply` (boolean, for `sleep`, `reflect`, `forget_cold`, `capture`, `ingest_md`), `reflect` (boolean, for `capture`), `staging` (boolean, for `capture`), `session` (string, for `capture`), `pending_id` (integer), `a` / `b` (record ids).
 
 ## digest
 

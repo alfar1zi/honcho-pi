@@ -50,9 +50,10 @@ wants a store somewhere other than the default.
 Recall before you remember. A duplicate fact costs a row and confuses later
 ranking; `remember` reports near-duplicates it did not merge.
 
-Evidence is not optional for a fact you call checked. `remember` with
-`verified=true` requires a non-empty `evidence` field, and the store refuses a
-verified write without one.
+Evidence is not optional for a fact you call checked. In the CLI and library
+API, a verified write requires a non-empty `evidence` field and is refused
+without one; through the MCP server, `verified=true` is ignored and the record
+is stored as `claimed` until the operator attests it.
 
 An agent cannot attest its own record. Writes through this server are stored as
 `claimed`, with confidence capped at 0.65, and the source is the server's own

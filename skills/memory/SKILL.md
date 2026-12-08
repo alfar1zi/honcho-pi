@@ -34,10 +34,11 @@ omp-memory capture \
   --verified
 ```
 
-- `--type`: `FACT`, `ASSUMPTION`, `INFERENCE`, `DECISION`, `RULE`, `CORRECTION`.
-- `--verified` only when the outcome was observed, not assumed.
-- `--confidence` 0.0 to 1.0; default 0.5. Use 0.9+ only with evidence.
+- `--type`: `FACT`, `ASSUMPTION`, `INFERENCE`, `DECISION`, `RULE`, `CORRECTION`, `INTENT`, `WORKFLOW`, `PROCEDURAL`, `REFLECTIVE`.
+- `--verified` requires `--evidence` (CLI exits 2 without it); use only when observed, not assumed.
+- `--confidence` 0.0 to 1.0; default 0.5. Unverified writes are capped at 0.65.
 - `--project` defaults to a hash of the git remote, so records stay scoped.
+- MCP clients use `omp-memory-mcp` (`recall`, `remember`, `reinforce`, `forget`, `stats`, `maintenance`, `digest`, `handoff`). Agent writes over MCP are `claimed`; only operator `omp-memory attest <id> --evidence "..."` grants `attested` trust.
 
 Capture the *lesson*, not the transcript. `"ran migrations twice" -> "duplicate
 index error; drop before create"` is useful. A pasted log is not.
@@ -95,10 +96,16 @@ the live table was cleared.
 ## Operations
 
 ```bash
+omp-memory doctor            # versions, DB mode, FTS sync, hook state
 omp-memory health            # status, db path, record and backup counts
+omp-memory attest <id> --evidence "what was checked"  # claim -> attested
+omp-memory verify            # re-check structured evidence, demote stale rows
+omp-memory calibrate         # confidence calibration (Brier and ECE)
+omp-memory digest            # always-in-context block for session start
+omp-memory overview          # interactive memory universe graph in browser
 omp-memory backup            # consistent snapshot, never a raw copy
 omp-memory repair            # restore from the newest backup that passes quick_check
-omp-memory stats             # counts by type
+omp-memory stats             # counts by type and usage counters
 omp-memory disk 100          # refuse work below 100MB free
 ```
 

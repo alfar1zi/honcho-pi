@@ -263,7 +263,7 @@ omp-memory context "wal corruption"         # fenced memory block for a prompt
 omp-memory scan "text"                      # secret scan, same rules as capture
 omp-memory mirror ~/memory-mirror --init    # export records to a git repo
 omp-memory reinforce <id> success           # record an outcome
-omp-memory promote <id>                     # verified record -> RULE
+omp-memory promote --threshold 0.85         # verified records -> RULE
 omp-memory analyze                          # derive INFERENCE rows from logs
 ```
 
@@ -444,12 +444,14 @@ Measured from the running code, not from this file.
 
 **MCP tools (8):** `recall` (query, limit, type, project, session,
 verified_only, min_confidence, brief, as_of, expand, explain), `remember`
-(content, type, evidence, confidence, tags, project, session, parent, ...),
-`reinforce`, `forget`, `stats`, `maintenance` (11 ops), `digest`, `handoff`.
+(content, type, evidence, confidence, tags, project, session, about_peer,
+parent, importance, cue, anchor_path, valid_from, valid_until),
+`reinforce`, `forget`, `stats`, `maintenance` (12 ops), `digest`, `handoff`.
 
-**CLI (22 commands):** capture, search, recap, context, reinforce, promote,
-analyze, health, stats, digest, maintenance, backup, repair, mirror,
-skill-export, pack, unpack, disk, scan, overview, checkpoint, restore.
+**CLI (29 commands):** capture, search, recap, context, reinforce, verify,
+calibrate, outcome, attest, promote, analyze, health, doctor, install-hooks,
+hook, stats, digest, maintenance, backup, repair, mirror, skill-export, pack,
+unpack, disk, scan, overview, checkpoint, restore.
 
 **Engine:** FTS5 bm25 with per-type divisor and column weights; synonym
 concept groups; vocabulary gate; typo repair; PPR association graph with hub
@@ -489,7 +491,7 @@ Updates: `npx honcho-pi@latest update` (keeps the database). Status: `npx honcho
 ## Development
 
 ```bash
-python -m pytest              # 577 tests, no network
+python3 -m pytest             # full suite, no network
 bash bin/clean-code.sh        # quality gate
 bash bin/web-deploy.sh        # build + deploy the web UI
 ```

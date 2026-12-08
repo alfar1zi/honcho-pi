@@ -1,6 +1,6 @@
 {
   "name": "honcho-pi",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "One-command installer and auto-updater for honcho-pi: local-first SQLite memory for coding agents.",
   "license": "MIT",
   "repository": {

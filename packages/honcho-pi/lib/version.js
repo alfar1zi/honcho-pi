@@ -7,16 +7,22 @@
 import { execFileSync } from "node:child_process";
 
 const REPO = "alfar1zi/honcho-pi";
+const SHA_RE = /^[0-9a-f]{40}$/i;
+
+export function isValidSha(sha) {
+  return typeof sha === "string" && SHA_RE.test(sha);
+}
 
 // Latest commit hash of origin/main, or null when offline.
 export function latestSha() {
   try {
-    return execFileSync("git", ["ls-remote", `https://github.com/${REPO}.git`, "HEAD"], {
+    const sha = execFileSync("git", ["ls-remote", `https://github.com/${REPO}.git`, "HEAD"], {
       encoding: "utf8",
       timeout: 15_000,
     })
       .split(/\s+/)[0]
-      .trim() || null;
+      .trim();
+    return isValidSha(sha) ? sha : null;
   } catch {
     return null;
   }
@@ -24,13 +30,4 @@ export function latestSha() {
 
 export function repoUrl() {
   return `https://github.com/${REPO}`;
-}
-
-// What this install is running: best effort, never fatal.
-export function installedVersion(markerFile, { readFileSync }) {
-  try {
-    return JSON.parse(readFileSync(markerFile, "utf8")).sha;
-  } catch {
-    return null;
-  }
 }

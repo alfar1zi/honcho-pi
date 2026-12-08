@@ -102,13 +102,18 @@ def test_stdio_server_survives_garbage_input(tmp_path):
 
 def test_http_server_two_sequential_calls(tmp_path):
     """The original bug: the second HTTP tools/call raised ProgrammingError."""
+    import socket
+    import time
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
     env = {
         "PATH": os.environ.get("PATH", ""),
         "PYTHONPATH": str(SRC),
         "OMP_MEMORY_DB": str(tmp_path / "memory.db"),
         "OMP_MEMORY_BACKUP_DIR": str(tmp_path / "backups"),
         "HONCHO_TRANSPORT": "http",
-        "HONCHO_PORT": "8791",
+        "HONCHO_PORT": str(port),
         "HONCHO_TOKENS": "t",
     }
     proc = subprocess.Popen(
@@ -116,15 +121,13 @@ def test_http_server_two_sequential_calls(tmp_path):
         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True, env=env, cwd=str(tmp_path),
     )
-    import socket
-    import time
     deadline = time.time() + 15
     while time.time() < deadline:
         if proc.poll() is not None:
             proc.terminate()
             pytest.fail(f"server exited early: {proc.stderr.read()[:500]}")
         try:
-            socket.create_connection(("127.0.0.1", 8791), timeout=1).close()
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
             break
         except OSError:
             time.sleep(0.1)
@@ -140,7 +143,8 @@ def test_http_server_two_sequential_calls(tmp_path):
                            "arguments": {"content": f"http fact {i}"}},
             }).encode()
             req = urllib.request.Request(
-                "http://127.0.0.1:8791", data=body, headers={"Authorization": "Bearer t"}
+                f"http://127.0.0.1:{port}", data=body,
+                headers={"Authorization": "Bearer t"}
             )
             with urllib.request.urlopen(req, timeout=15) as r:
                 resp = json.loads(r.read())

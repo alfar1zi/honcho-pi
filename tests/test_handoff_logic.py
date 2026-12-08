@@ -4,6 +4,9 @@ These run everywhere. The older handoff test imported the script from the
 operator's home directory and skipped when it was absent, so CI never touched
 this code path -- which is how a pre-v18 engine import survived in it.
 """
+import json
+import sys
+
 from omp_memory import handoff
 
 
@@ -81,5 +84,14 @@ def test_trim_reports_unusable_when_only_the_header_fits():
 
 def test_build_cli_exit_code_signals_unusable(monkeypatch, tmp_path):
     """exit 2 is the machine-readable 'do not inject this'."""
+    monkeypatch.setenv("OMP_MEMORY_DB", str(tmp_path / "m.db"))
+    sess = tmp_path / "2026-12-01T00-00-00Z_abc.jsonl"
+    sess.write_text(json.dumps({
+        "type": "message",
+        "message": {"role": "user", "content": "x " * 400},
+    }) + "\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["handoff", "build", "--chars", "80",
+                                      "--session", str(sess)])
+    assert handoff.main() == 2
     monkeypatch.setattr(handoff, "latest_session", lambda: None)
     assert handoff.build(1000)["error"] == "no session files"

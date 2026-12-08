@@ -57,7 +57,11 @@ def test_injection_happens_for_extension_tool(mcp_env, monkeypatch):
                "params": {"name": "echo", "arguments": {"x": "wal mode"}}}
         resp, text = _call(msg)
         assert "echo:wal mode" in text
-        assert "Auto-recall" in text or "wal mode" in text
+        assert "[Auto-recall]" in text
+        # Auto-recall must not close the cached thread-local connection.
+        _, stats_text = _call({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                               "params": {"name": "stats", "arguments": {}}})
+        assert json.loads(stats_text)["total"] >= 2
     finally:
         mcp._HANDLERS.pop("echo", None)
 
