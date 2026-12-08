@@ -5,6 +5,7 @@
 //   - skill index (SKILL_INDEX.md)
 // Output: data/graph.json
 import { readFile, readdir, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -12,11 +13,10 @@ import { createRequire } from 'node:module'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const OUT = join(__dirname, '..', 'data', 'graph.json')
 
-const HOME = process.env.HOME || '/home/farizi'
+const HOME = process.env.HOME || homedir()
 const MEM_DB = process.env.OMP_MEMORY_DB || join(HOME, '.omp/memory/memory.db')
 const MANAGED = process.env.OMP_MANAGED_SKILLS || join(HOME, '.omp/agent/managed-skills')
 const SKILLS = process.env.OMP_USER_SKILLS || join(HOME, '.omp/agent/skills')
-const INDEX = join(MANAGED, 'SKILL_INDEX.md')
 
 const TYPE_COLORS = {
   RULE: '#7c3aed',
@@ -38,6 +38,7 @@ function wordSet(text) {
 }
 
 function jaccard(a, b) {
+  if (!a.size || !b.size) return 0
   let inter = 0
   for (const w of a) if (b.has(w)) inter++
   return inter / (a.size + b.size - inter)

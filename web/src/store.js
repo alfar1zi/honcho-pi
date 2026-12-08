@@ -13,6 +13,18 @@ function csrfHeaders() {
 
 
 const socket = io({ autoConnect: false })
+let idCounter = 0
+function nextId(prefix) {
+  idCounter += 1
+  return `${prefix}-${Date.now()}-${idCounter}`
+}
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
+function isDevSocketAvailable() {
+  // Only connect Socket.IO when served by Vite dev server (no omp-token meta);
+  // production stdlib web.py uses SSE (/events) and has no Socket.IO endpoint.
+  return typeof document !== 'undefined' && !document.querySelector('meta[name="omp-token"]')
+}
 
 // Cluster anchors: each record type gravitates to its own sector so the graph
 // reads as regions (mindcorpus organises by kind), not one undifferentiated
@@ -31,20 +43,23 @@ function clusterAnchor(type) {
 // settings panel. Runs once per graph load (or on demand); dragging overrides.
 function layoutForce(nodes, edges, forces) {
   if (!nodes.length) return nodes
+  const nodeIds = new Set(nodes.map((n) => n.id))
+  const validEdges = edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
   const degree = new Map()
-  for (const e of edges) {
+  for (const e of validEdges) {
     degree.set(e.source, (degree.get(e.source) || 0) + 1)
     degree.set(e.target, (degree.get(e.target) || 0) + 1)
   }
+  const simNodes = nodes.map((n) => ({ ...n }))
   // Seed positions near the cluster anchor so the sim converges into regions.
   const orphanRing = CLUSTER_RADIUS + 260
-  const orphans = nodes.filter((n) => !(degree.get(n.id) > 0))
+  const orphans = simNodes.filter((n) => !(degree.get(n.id) > 0))
   orphans.forEach((n, i) => {
     const angle = (i / Math.max(1, orphans.length)) * Math.PI * 2
     n.x = Math.cos(angle) * orphanRing
     n.y = Math.sin(angle) * orphanRing
   })
-  for (const n of nodes) {
+  for (const n of simNodes) {
     if (degree.get(n.id) > 0) {
       const a = clusterAnchor(n.data?.type)
       n.x = a.x + (Math.random() - 0.5) * 160
@@ -53,10 +68,10 @@ function layoutForce(nodes, edges, forces) {
     if (!n.position) n.position = { x: n.x, y: n.y }
   }
   const f = { repel: -90, linkDistance: 70, centerStrength: 0.3, ...forces }
-  const sim = forceSimulation(nodes)
+  const sim = forceSimulation(simNodes)
     .force(
       'link',
-      forceLink(edges.map((e) => ({ ...e })))
+      forceLink(validEdges.map((e) => ({ ...e })))
         .id((d) => d.id)
         .distance(f.linkDistance)
         .strength(0.35)
@@ -68,8 +83,10 @@ function layoutForce(nodes, edges, forces) {
     .force('collide', forceCollide().radius((d) => nodeRadius(d, degree) + 14))
     .stop()
   sim.tick(300)
-  for (const n of nodes) n.position = { x: n.x, y: n.y }
-  return nodes
+  return simNodes.map(({ x, y, vx: _vx, vy: _vy, index: _idx, ...rest }) => ({
+    ...rest,
+    position: { x, y },
+  }))
 }
 
 // Juggl local-mode pattern: BFS over the undirected edge list, keep the closed
@@ -225,10 +242,11 @@ export const useGraphStore = create((set, get) => ({
         ? s.typeFilter.filter((t) => t !== type)
         : [...s.typeFilter, type],
     })),
-  clearFilters: () => set({ typeFilter: [], searchQuery: '' }),
+  clearFilters: () => set({ typeFilter: [], searchQuery: '', localRootId: null, showOrphans: true }),
   toggleTheme: () => {
     const next = get().theme === 'dark' ? 'light' : 'dark'
     document.documentElement.dataset.theme = next
+    try { localStorage.setItem('honcho-theme', next) } catch {}
     set({ theme: next })
   },
   setRf: (rf) => set({ rf }),
@@ -251,12 +269,17 @@ export const useGraphStore = create((set, get) => ({
       headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
       body: JSON.stringify({ id, ...patch }),
     })
-    const body = await res.json()
-    if (!res.ok) throw new Error(body.error || 'save failed')
+    const text = await res.text()
+    let body = {}
+    try { body = text ? JSON.parse(text) : {} } catch { body = { error: text || `HTTP ${res.status}` } }
+    if (!res.ok) throw new Error(body.error || `save failed (${res.status})`)
     return body
   },
 
   attachImage: async (nodeId, file) => {
+    if (file.size > MAX_IMAGE_BYTES) {
+      throw new Error('image exceeds 8 MB limit')
+    }
     const dataUrl = await new Promise((resolve, reject) => {
       const fr = new FileReader()
       fr.onload = () => resolve(fr.result)
@@ -268,8 +291,10 @@ export const useGraphStore = create((set, get) => ({
       headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
       body: JSON.stringify({ dataUrl }),
     })
-    const body = await res.json()
-    if (!res.ok) throw new Error(body.error || 'upload failed')
+    const text = await res.text()
+    let body = {}
+    try { body = text ? JSON.parse(text) : {} } catch { body = { error: text || `HTTP ${res.status}` } }
+    if (!res.ok) throw new Error(body.error || `upload failed (${res.status})`)
     set({
       nodes: get().nodes.map((n) =>
         n.id === nodeId ? { ...n, data: { ...n.data, image: body.url } } : n
@@ -315,7 +340,7 @@ export const useGraphStore = create((set, get) => ({
     if (list.some((c) => c.type === 'remove')) get().persist()
   },
   onConnect: (connection) => {
-    const edges = [...get().edges, { ...connection, id: `e-${Date.now()}` }]
+    const edges = [...get().edges, { ...connection, id: nextId('e') }]
     set({ edges, indexes: buildIndexes(get().nodes, edges) })
     get().persist()
   },
@@ -326,6 +351,7 @@ export const useGraphStore = create((set, get) => ({
     set({ loading: true })
     try {
       const res = await fetch('/api/graph')
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const graph = await res.json()
       const incoming = graph.nodes || []
       // Saved positions are the operator's layout; only nodes without one
@@ -335,11 +361,20 @@ export const useGraphStore = create((set, get) => ({
       const byId = new Map(laidOut.map((n) => [n.id, n]))
       const nodes = incoming.map((n) => byId.get(n.id) || n)
       const edges = graph.edges || []
-      set({ nodes, edges, indexes: buildIndexes(nodes, edges), loading: false })
+      const hasEdges = edges.length > 0
+      set((s) => ({
+        nodes,
+        edges,
+        indexes: buildIndexes(nodes, edges),
+        // Auto-show orphans on a fresh/sparse store with no links so the canvas
+        // is not mysteriously blank on first open.
+        showOrphans: hasEdges ? s.showOrphans : true,
+        loading: false,
+      }))
     } catch {
       set({ loading: false })
     }
-    socket.connect()
+    if (isDevSocketAvailable()) socket.connect()
   },
 
   persist: async () => {
@@ -350,11 +385,16 @@ export const useGraphStore = create((set, get) => ({
     if (socket.connected) {
       socket.emit('graph:update', graph)
     } else {
-      await fetch('/api/graph', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
-        body: JSON.stringify(graph),
-      })
+      try {
+        const res = await fetch('/api/graph', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+          body: JSON.stringify(graph),
+        })
+        if (!res.ok) console.warn('[honcho] persist failed:', res.status)
+      } catch (err) {
+        console.warn('[honcho] persist error:', err)
+      }
     }
   },
 }))
@@ -366,10 +406,16 @@ socket.on('graph:updated', (graph) => {
 })
 
 // SSE fallback for the no-dep overview server
-const es = new EventSource('/events')
-es.addEventListener('graph:updated', (ev) => {
-  const graph = JSON.parse(ev.data)
-  const nodes = graph.nodes || []
-  const edges = graph.edges || []
-  useGraphStore.setState({ nodes, edges, indexes: buildIndexes(nodes, edges) })
-})
+if (typeof EventSource !== 'undefined') {
+  const es = new EventSource('/events')
+  es.addEventListener('graph:updated', (ev) => {
+    try {
+      const graph = JSON.parse(ev.data)
+      const nodes = graph.nodes || []
+      const edges = graph.edges || []
+      useGraphStore.setState({ nodes, edges, indexes: buildIndexes(nodes, edges) })
+    } catch {
+      // ignore malformed SSE frame
+    }
+  })
+}

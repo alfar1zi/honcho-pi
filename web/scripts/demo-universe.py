@@ -8,8 +8,8 @@ regions. Written to a temp DB + graph dir so the live store is untouched.
 import json
 import math
 import random
-import sqlite3
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "src"))
@@ -17,11 +17,8 @@ from omp_memory import db  # noqa: E402
 
 random.seed(42)
 
-OUT = Path("/tmp/honcho-demo")
-OUT.mkdir(exist_ok=True)
+OUT = Path(tempfile.mkdtemp(prefix="honcho-demo-"))
 DB = OUT / "memory.db"
-if DB.exists():
-    DB.unlink()
 
 conn = db.connect(str(DB))
 db.init_db(conn)

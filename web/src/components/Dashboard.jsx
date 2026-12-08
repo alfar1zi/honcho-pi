@@ -22,6 +22,7 @@ export function Dashboard() {
   const theme = useGraphStore((s) => s.theme)
   const setView = useGraphStore((s) => s.setView)
   const setSelectedId = useGraphStore((s) => s.setSelectedId)
+  const clearFilters = useGraphStore((s) => s.clearFilters)
   const nodes = useGraphStore((s) => s.nodes)
   const [stats, setStats] = useState(null)
   const [error, setError] = useState('')
@@ -30,10 +31,10 @@ export function Dashboard() {
     let alive = true
     fetch('/api/stats')
       .then((r) => { if (!r.ok) throw new Error(`stats ${r.status}`); return r.json() })
-      .then((body) => { if (alive) setStats(body) })
+      .then((body) => { if (alive) { setError(''); setStats(body) } })
       .catch((e) => { if (alive) setError(e.message) })
     return () => { alive = false }
-  }, [])
+  }, [nodes.length])
 
   if (error) {
     return (
@@ -58,6 +59,7 @@ export function Dashboard() {
 
   const openNode = (id) => {
     if (nodes.some((n) => n.id === id)) {
+      clearFilters()
       setSelectedId(id)
       setView('graph')
     }
@@ -90,9 +92,9 @@ export function Dashboard() {
         <div className="grid md:grid-cols-2 gap-6">
           <section aria-label="Records by type" className="glass rounded-2xl p-4 space-y-1.5">
             <h2 className="text-[11px] uppercase tracking-wide text-[var(--text-muted)] mb-2">Records by type</h2>
-            {typeEntries.map(([t, v]) => (
+            {typeEntries.length ? typeEntries.map(([t, v]) => (
               <Bar key={t} label={t} value={v} max={typeMax} color={typeColor(t, theme)} />
-            ))}
+            )) : <p className="text-[12px] text-[var(--text-muted)]">No records yet.</p>}
           </section>
 
           <section aria-label="Confidence distribution" className="glass rounded-2xl p-4 space-y-1.5">
@@ -108,15 +110,15 @@ export function Dashboard() {
 
           <section aria-label="Capture activity" className="glass rounded-2xl p-4 space-y-1.5">
             <h2 className="text-[11px] uppercase tracking-wide text-[var(--text-muted)] mb-2">New records per day (last 14 active days)</h2>
-            {stats.activity.map((a) => (
+            {stats.activity.length ? stats.activity.map((a) => (
               <Bar key={a.day} label={a.day.slice(5)} value={a.count} max={actMax} color="var(--accent)" />
-            ))}
+            )) : <p className="text-[12px] text-[var(--text-muted)]">No capture activity yet.</p>}
           </section>
 
           <section aria-label="Most connected nodes" className="glass rounded-2xl p-4">
             <h2 className="text-[11px] uppercase tracking-wide text-[var(--text-muted)] mb-2">Most connected</h2>
             <div className="space-y-1">
-              {g.top_connected.map((n) => (
+              {g.top_connected.length ? g.top_connected.map((n) => (
                 <button
                   key={n.id}
                   onClick={() => openNode(n.id)}
@@ -127,7 +129,7 @@ export function Dashboard() {
                   <span className="flex-1 truncate">{n.label}</span>
                   <span className="font-meta text-[11px] text-[var(--text-muted)]">{n.degree}</span>
                 </button>
-              ))}
+              )) : <p className="text-[12px] text-[var(--text-muted)]">No connected nodes yet.</p>}
             </div>
           </section>
         </div>

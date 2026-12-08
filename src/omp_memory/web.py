@@ -20,11 +20,13 @@ import mimetypes
 import os
 import re
 import threading
+import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import db
+from .context import _neutralize_fence
 
 # In a source checkout web/ sits next to src/; in a venv install it does not.
 # An explicit OMP_MEMORY_WEB_DIR wins unconditionally: falling through to the
@@ -63,6 +65,12 @@ MAX_BODY_BYTES = _IMAGE_MAX_BYTES + 4 * 1024 * 1024
 
 sse_clients: list = []
 sse_lock = threading.Lock()
+_graph_lock = threading.Lock()
+
+
+class _OverviewServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
 # Layout: records ring inward, skills ring outward.
 RING_RECORD = 420
@@ -158,10 +166,6 @@ def _skill_nodes() -> list:
                 }
             )
     return nodes
-
-
-def _tokens(text: str) -> set:
-    return {w for w in re.split(r"[^a-z0-9]+", text.lower()) if len(w) > 4}
 
 
 def _tokens(text: str) -> set:
@@ -291,55 +295,70 @@ def _ring_layout(nodes: list) -> None:
 _graph_version = None
 
 
-def _load_graph() -> dict:
-    """Serve the cached graph, rebuilding when another process wrote.
+def _store_fingerprint():
+    """Cross-process change token for the SQLite store.
 
-    PRAGMA data_version (remembrane pattern) bumps on commits from other
-    connections, so timer captures and MCP writes surface on the next GET
-    without waiting for a UI edit. Own writes already call _refresh_graph.
+    PRAGMA data_version always returns 1 on a newly opened connection, so
+    short-lived connections cannot use it to detect writes from other
+    processes. Querying row count, max rowid, max updated_at and verified
+    sum works across fresh connections in O(1) via SQLite's btree/index.
     """
-    global _graph_version
     try:
         conn = db.connect()
         try:
-            version = db.store_version(conn)
+            row = conn.execute(
+                "SELECT COUNT(*), COALESCE(MAX(rowid), 0),"
+                " COALESCE(MAX(updated_at), ''), COALESCE(SUM(verified), 0)"
+                " FROM records"
+            ).fetchone()
+            return tuple(row) if row is not None else None
         finally:
             conn.close()
     except Exception:
-        version = None
-    if version is not None and _graph_version is not None and version != _graph_version:
-        graph = _refresh_graph()
-        # Re-read after the rebuild: our own merge writes bump the counter,
-        # and caching the pre-write value would loop-refresh on every GET.
-        try:
-            conn = db.connect()
-            try:
-                _graph_version = db.store_version(conn)
-            finally:
-                conn.close()
-        except Exception:
-            _graph_version = version
-        return graph
+        return None
+
+
+def _read_graph_file():
     if GRAPH_FILE.is_file():
         try:
-            graph = json.loads(GRAPH_FILE.read_text(encoding="utf-8"))
+            return json.loads(GRAPH_FILE.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+    return None
+
+
+def _load_graph() -> dict:
+    """Serve the cached graph, rebuilding when another process wrote."""
+    global _graph_version
+    version = _store_fingerprint()
+    with _graph_lock:
+        if version is not None and _graph_version is not None and version != _graph_version:
+            saved = _read_graph_file() or {"nodes": [], "edges": []}
+            graph = _merge_fresh(saved)
+            _save_graph(graph)
+            _graph_version = _store_fingerprint() or version
+            return graph
+        saved = _read_graph_file()
+        if saved is not None:
             if version is not None:
                 _graph_version = version
-            return graph
-        except (OSError, json.JSONDecodeError):
-            pass
-    graph = build_graph()
-    if version is not None:
-        _graph_version = version
-    return graph
+            return saved
+        graph = build_graph()
+        if version is not None:
+            _graph_version = version
+        return graph
 
 
 def _refresh_graph() -> dict:
     """Rebuild from the store keeping cosmetics, persist, return. Called after
     a record write so every tab sees fresh content without losing layout."""
-    graph = _merge_fresh(_load_graph())
-    _save_graph(graph)
-    return graph
+    global _graph_version
+    with _graph_lock:
+        saved = _read_graph_file() or {"nodes": [], "edges": []}
+        graph = _merge_fresh(saved)
+        _save_graph(graph)
+        _graph_version = _store_fingerprint()
+        return graph
 
 
 def _merge_fresh(saved: dict) -> dict:
@@ -406,29 +425,36 @@ def _update_record(record_id: str, patch: dict) -> dict:
     history applied. A raw UPDATE here would bypass those invariants."""
     conn = db.connect()
     try:
+        db.init_db(conn)
         r = db.get_record(conn, record_id)
         if not r:
             raise db.NotFound(f"record {record_id} not found")
         content = patch.get("content", r["content"])
         if not isinstance(content, str) or not content.strip():
             raise ValueError("content must not be empty")
-        evidence = patch.get("evidence", r["evidence"])
+        content = _neutralize_fence(content)
+        raw_ev = patch.get("evidence", r["evidence"])
+        evidence = "" if raw_ev is None else _neutralize_fence(str(raw_ev))
         verified = 1 if patch.get("verified", r["verified"]) else 0
         # Verified without evidence is an assertion, not a check. The store
         # enforces this too; failing here names the field the editor sent.
-        if verified and not str(evidence or "").strip():
+        if verified and not evidence.strip():
             raise ValueError("verified requires evidence")
         # Same secret guard as MCP remember and CLI capture: the web editor
         # must not become the one door that stores credentials.
         from . import capture
-        for text in (content, str(evidence)):
+        for text in (content, evidence):
             hits = capture.scan_text(text)
             if hits:
                 raise ValueError(f"secret-looking content refused ({hits[0][0]})")
+        if r["type"] in ("RULE", "PROCEDURAL"):
+            danger = capture.dangerous_instructions(content)
+            if danger:
+                raise ValueError(f"dangerous instruction refused ({danger[0][0]})")
         if content.strip() != r["content"].strip():
             try:
                 db.reinforce(conn, record_id, "correction",
-                             content=content, evidence=str(evidence),
+                             content=content, evidence=evidence,
                              verified=verified, source="web-ui")
             except ValueError as e:
                 # reinforce words it as "correction rewrite..."; the UI
@@ -443,7 +469,7 @@ def _update_record(record_id: str, patch: dict) -> dict:
             conn.execute(
                 "UPDATE records SET evidence=?, verified=?, updated_at=?, trust=?"
                 " WHERE id=?",
-                (str(evidence), verified, db.now_iso(), db.TRUST_CLAIMED,
+                (evidence, verified, db.now_iso(), db.TRUST_CLAIMED,
                  record_id),
             )
             conn.commit()
@@ -459,15 +485,25 @@ def _store_image(payload: dict) -> dict:
     import base64
     import hashlib
 
+    if not isinstance(payload, dict):
+        raise ValueError("payload must be an object")
     if payload.get("path"):
+        if not isinstance(payload["path"], str):
+            raise ValueError("path must be a string")
         src = Path(payload["path"]).expanduser()
         if not src.is_file():
             raise FileNotFoundError(str(src))
         ext = src.suffix.lower()
         if ext not in _IMAGE_EXTS:
             raise ValueError(f"unsupported image type: {ext}")
-        data = src.read_bytes()
+        st = src.stat()
+        if st.st_size > _IMAGE_MAX_BYTES:
+            raise ValueError("image exceeds 8 MB")
+        with src.open("rb") as fh:
+            data = fh.read(_IMAGE_MAX_BYTES + 1)
     elif payload.get("dataUrl"):
+        if not isinstance(payload["dataUrl"], str):
+            raise ValueError("dataUrl must be a string")
         m = re.match(r"data:image/(png|jpeg|webp|gif);base64,(.+)$",
                      payload["dataUrl"], re.S)
         if not m:
@@ -502,6 +538,7 @@ def _dashboard_stats() -> dict:
     """Real numbers for the dashboard: store stats + graph health + activity."""
     conn = db.connect()
     try:
+        db.init_db(conn)
         s = db.stats(conn)
         rows = conn.execute(
             "SELECT confidence, created_at, source FROM records"
@@ -548,20 +585,26 @@ def _dashboard_stats() -> dict:
 
 def _save_graph(graph: dict) -> None:
     GRAPH_FILE.parent.mkdir(parents=True, exist_ok=True)
-    GRAPH_FILE.write_text(json.dumps(graph, indent=2), encoding="utf-8")
+    tmp = GRAPH_FILE.with_name(f"{GRAPH_FILE.name}.tmp.{os.getpid()}.{threading.get_ident()}")
+    tmp.write_text(json.dumps(graph, indent=2), encoding="utf-8")
+    os.replace(tmp, GRAPH_FILE)
 
 
 def _broadcast(event: str, data) -> None:
     payload = f"event: {event}\ndata: {json.dumps(data)}\n\n".encode()
     with sse_lock:
-        dead = []
-        for res in sse_clients:
-            try:
-                res.write(payload)
-            except OSError:
-                dead.append(res)
-        for res in dead:
-            sse_clients.remove(res)
+        clients = list(sse_clients)
+    dead = []
+    for res in clients:
+        try:
+            res.write(payload)
+        except OSError:
+            dead.append(res)
+    if dead:
+        with sse_lock:
+            for res in dead:
+                if res in sse_clients:
+                    sse_clients.remove(res)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -591,9 +634,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(_dashboard_stats())
             return
         if path.startswith("/api/record/"):
+            rid = urllib.parse.unquote(path[len("/api/record/"):])
             conn = db.connect()
             try:
-                r = db.get_record(conn, path[len("/api/record/"):])
+                db.init_db(conn)
+                r = db.get_record(conn, rid)
             finally:
                 conn.close()
             if not r:
@@ -638,10 +683,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b": connected\n\n")
         with sse_lock:
             sse_clients.append(self.wfile)
+        stop = threading.Event()
         try:
-            while True:
-                # Blocked writes are fine; a dropped client raises and cleans up.
-                threading.Event().wait(3600)
+            while not stop.wait(30):
+                # Heartbeat detects closed TCP sockets so dead tabs exit
+                # promptly instead of leaking threads and file descriptors.
+                self.wfile.write(b": keep\n\n")
         except (OSError, ConnectionError):
             pass
         finally:
@@ -678,7 +725,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        cache_hdr = ("public, max-age=31536000, immutable"
+                     if path.startswith("/assets/") and target.name != "index.html"
+                     else "no-store")
+        self.send_header("Cache-Control", cache_hdr)
         self._security_headers()
         self.end_headers()
         self.wfile.write(body)
@@ -807,6 +857,9 @@ class Handler(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, ValueError) as e:
             self._json({"error": str(e)}, 400)
             return
+        if not isinstance(payload, dict):
+            self._json({"error": "payload must be a JSON object"}, 400)
+            return
         if path == "/api/image":
             try:
                 self._json(_store_image(payload))
@@ -848,7 +901,7 @@ def main(argv=None):
                   "(or set OMP_MEMORY_WEB_DIR)", file=sys.stderr)
         return 1
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    server = _OverviewServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}"
     print(f"[overview] {url}")
     # The seeded cache may hold ids from another machine's store. Paint

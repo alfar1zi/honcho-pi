@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { Component, useEffect, useMemo } from 'react'
 import { ReactFlow, Background, Controls, MiniMap } from '@xyflow/react'
 import { SearchX } from 'lucide-react'
 import { useGraphStore, neighborhood, typeColor } from './store.js'
@@ -10,9 +10,43 @@ import { Dashboard } from './components/Dashboard.jsx'
 
 const nodeTypes = { graphNode: GraphNode }
 
-export default function App() {
-  const { edges, loading, onEdgesChange, onConnect, loadGraph, selectedId, setSelectedId, theme } =
-    useGraphStore()
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+  }
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="flex flex-col items-center justify-center h-full gap-2 text-[13px] text-[var(--text-muted)] p-6">
+          <p>Graph view encountered an error: {String(this.state.error?.message || this.state.error)}</p>
+          <button
+            onClick={() => this.setState({ error: null })}
+            className="text-[12px] px-3 py-1.5 rounded border border-[var(--border)] hover:border-[var(--accent)]"
+          >
+            Retry
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+function AppInner() {
+  const edges = useGraphStore((s) => s.edges)
+  const loading = useGraphStore((s) => s.loading)
+  const onNodesChange = useGraphStore((s) => s.onNodesChange)
+  const onNodeDragStop = useGraphStore((s) => s.onNodeDragStop)
+  const onEdgesChange = useGraphStore((s) => s.onEdgesChange)
+  const onConnect = useGraphStore((s) => s.onConnect)
+  const loadGraph = useGraphStore((s) => s.loadGraph)
+  const selectedId = useGraphStore((s) => s.selectedId)
+  const setSelectedId = useGraphStore((s) => s.setSelectedId)
+  const theme = useGraphStore((s) => s.theme)
   const nodes = useGraphStore((s) => s.nodes)
   const typeFilter = useGraphStore((s) => s.typeFilter)
   const searchQuery = useGraphStore((s) => s.searchQuery)
@@ -99,7 +133,8 @@ export default function App() {
         nodes={visibleNodes}
         edges={styledEdges}
         nodeTypes={nodeTypes}
-        onNodesChange={useGraphStore.getState().onNodesChange}
+        onNodesChange={onNodesChange}
+        onNodeDragStop={onNodeDragStop}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onNodeClick={(_, node) => setSelectedId(node.id)}
@@ -148,5 +183,13 @@ export default function App() {
       <DetailPanel />
       <KeyboardHandler />
     </div>
+  )
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppInner />
+    </ErrorBoundary>
   )
 }

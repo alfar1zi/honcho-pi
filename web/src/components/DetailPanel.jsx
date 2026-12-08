@@ -7,9 +7,18 @@ const COLORS = ['#7c3aed', '#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#ec4899'
 // Click a node: view its full record (content, type, confidence, evidence meta,
 // connected neighbors) and edit its visual label/meta/color.
 export function DetailPanel() {
-  const { nodes, edges, selectedId, setNodes, setSelectedId, persist, theme } = useGraphStore()
+  const nodes = useGraphStore((s) => s.nodes)
+  const edges = useGraphStore((s) => s.edges)
+  const selectedId = useGraphStore((s) => s.selectedId)
+  const setNodes = useGraphStore((s) => s.setNodes)
+  const setSelectedId = useGraphStore((s) => s.setSelectedId)
+  const persist = useGraphStore((s) => s.persist)
+  const theme = useGraphStore((s) => s.theme)
   const node = nodes.find((n) => n.id === selectedId)
   const closeRef = useRef(null)
+  const persistTimerRef = useRef(null)
+  const activeIdRef = useRef(selectedId)
+  activeIdRef.current = selectedId
   const open = !!node
   const saveRecord = useGraphStore((s) => s.saveRecord)
   const attachImage = useGraphStore((s) => s.attachImage)
@@ -45,19 +54,22 @@ export function DetailPanel() {
   }
 
   const commitEdit = async () => {
+    const targetId = selectedId
     if (draft.length > 20000) {
       setStatus(`save failed: content exceeds 20000 chars (${draft.length})`)
       return
     }
     try {
-      const updated = await saveRecord(selectedId.slice(4), {
+      const updated = await saveRecord(targetId.slice(4), {
         content: draft,
         evidence: evidenceDraft,
       })
+      if (activeIdRef.current !== targetId) return
       setRecord(updated)
       setEditing(false)
       setStatus('saved to store (correction logged)')
     } catch (e) {
+      if (activeIdRef.current !== targetId) return
       setStatus(`save failed: ${e.message}`)
     }
   }
@@ -66,27 +78,36 @@ export function DetailPanel() {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file || !node) return
+    const targetId = node.id
     try {
       setStatus('uploading image...')
-      await attachImage(node.id, file)
+      await attachImage(targetId, file)
+      if (activeIdRef.current !== targetId) return
       setStatus('image attached')
     } catch (err) {
+      if (activeIdRef.current !== targetId) return
       setStatus(`image failed: ${err.message}`)
     }
   }
 
-  // Panel behaves like a non-modal dialog: Escape closes, focus lands on close.
+  // Panel behaves like a non-modal dialog: Escape cancels editing first, then closes.
   useEffect(() => {
     if (open) closeRef.current?.focus()
-  }, [selectedId])
+  }, [open, selectedId])
   useEffect(() => {
     if (!open) return
     const onKey = (e) => {
-      if (e.key === 'Escape') setSelectedId(null)
+      if (e.key !== 'Escape') return
+      if (editing) {
+        setEditing(false)
+      } else {
+        setSelectedId(null)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, setSelectedId])
+  }, [open, editing, setSelectedId])
+  useEffect(() => () => clearTimeout(persistTimerRef.current), [])
 
   const neighbors = useMemo(() => {
     if (!node) return []
@@ -106,14 +127,20 @@ export function DetailPanel() {
 
   const color = typeColor(node.data.type, theme, node.data.color)
 
-  const update = (patch) => {
+  const update = (patch, immediate = false) => {
     setNodes(nodes.map((n) => (n.id === node.id ? { ...n, data: { ...n.data, ...patch } } : n)))
-    persist()
+    clearTimeout(persistTimerRef.current)
+    if (immediate) {
+      persist()
+    } else {
+      persistTimerRef.current = setTimeout(() => persist(), 300)
+    }
   }
 
   return (
     <div
       role="dialog"
+      aria-modal="false"
       aria-label={`Record details: ${node.data.label || node.id}`}
       className="absolute top-16 right-4 w-80 max-h-[calc(100%-5rem)] glass-strong glass-blur rounded-2xl z-20 overflow-hidden flex flex-col"
     >
@@ -132,7 +159,7 @@ export function DetailPanel() {
         <div className="flex items-center gap-2">
           <span
             className="text-[10px] font-semibold px-1.5 py-0.5 rounded"
-            style={{ background: `${color}22`, color }}
+            style={{ background: `color-mix(in srgb, ${color} 15%, transparent)`, color }}
           >
             {node.data.type || 'page'}
           </span>
@@ -215,6 +242,7 @@ export function DetailPanel() {
             <>
               <textarea
                 data-testid="record-editor"
+                aria-label="Record content"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 rows={8}
@@ -223,6 +251,7 @@ export function DetailPanel() {
               />
               <input
                 data-testid="evidence-input"
+                aria-label="Evidence for content edit"
                 value={evidenceDraft}
                 onChange={(e) => setEvidenceDraft(e.target.value)}
                 placeholder="evidence: why this edit is right (required unless verified)"
@@ -273,15 +302,21 @@ export function DetailPanel() {
                   {n.label}
                 </button>
               ))}
+              {neighbors.length > 8 && (
+                <span className="text-[10px] text-[var(--text-muted)] self-center">
+                  +{neighbors.length - 8} more
+                </span>
+              )}
             </div>
           </div>
         )}
 
         <div>
-          <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] mb-1">
+          <label htmlFor="detail-label-input" className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] mb-1">
             <Type size={12} /> Graph label
           </label>
           <input
+            id="detail-label-input"
             data-testid="label-input"
             value={node.data.label || ''}
             onChange={(e) => update({ label: e.target.value, customLabel: true })}
@@ -292,10 +327,11 @@ export function DetailPanel() {
         {!isRecord && (
           <>
             <div>
-              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] mb-1">
+              <label htmlFor="detail-meta-input" className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] mb-1">
                 <Tag size={12} /> Meta
               </label>
               <input
+                id="detail-meta-input"
                 data-testid="meta-input"
                 value={node.data.meta || ''}
                 onChange={(e) => update({ meta: e.target.value })}
@@ -304,14 +340,14 @@ export function DetailPanel() {
               />
             </div>
             <div>
-              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] mb-1">
+              <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] mb-1">
                 <Palette size={12} /> Color
-              </label>
+              </span>
               <div className="flex gap-1.5">
                 {COLORS.map((c) => (
                   <button
                     key={c}
-                    onClick={() => update({ color: c })}
+                    onClick={() => update({ color: c }, true)}
                     aria-label={`Set color ${c}`}
                     aria-pressed={node.data.color === c}
                     className={`w-6 h-6 rounded-full border-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${

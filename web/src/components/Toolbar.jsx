@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
-import { Plus, Save, Search, Network, Moon, Sun, RefreshCw, Maximize, Settings2, Pin, PinOff, EyeOff, Eye, ZoomIn, LayoutDashboard } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, Save, Search, Network, Moon, Sun, RefreshCw, Maximize, Settings2, LayoutDashboard, X } from 'lucide-react'
 import { useGraphStore, typeColor } from '../store.js'
 
 const CHIP_ORDER = ['FACT', 'DECISION', 'RULE', 'CORRECTION', 'INFERENCE', 'skill']
 
 // Obsidian graph settings panel: Filters (orphans) + Forces sliders.
-function SettingsPanel() {
+function SettingsPanel({ onClose }) {
   const showOrphans = useGraphStore((s) => s.showOrphans)
   const toggleOrphans = useGraphStore((s) => s.toggleOrphans)
   const forces = useGraphStore((s) => s.forces)
@@ -14,20 +14,40 @@ function SettingsPanel() {
   const localRootId = useGraphStore((s) => s.localRootId)
   const localDepth = useGraphStore((s) => s.localDepth)
   const setLocalDepth = useGraphStore((s) => s.setLocalDepth)
+  const exitLocal = useGraphStore((s) => s.exitLocal)
+  const selectedId = useGraphStore((s) => s.selectedId)
   const nodes = useGraphStore((s) => s.nodes)
   const root = nodes.find((n) => n.id === localRootId)
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   return (
     <div
       role="dialog"
+      aria-modal="false"
       aria-label="Graph settings"
-      className="absolute top-16 right-4 w-72 glass-strong glass-blur rounded-2xl z-20 p-3 pointer-events-auto space-y-4"
+      className={`absolute top-16 ${selectedId ? 'right-[21.5rem]' : 'right-4'} w-72 glass-strong glass-blur rounded-2xl z-20 p-3 pointer-events-auto space-y-4`}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-semibold text-[var(--text-muted)]">Graph settings</span>
-        <button onClick={relayout} className="text-[11px] px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
-          Apply forces
-        </button>
+        <div className="flex items-center gap-1">
+          <button onClick={relayout} className="text-[11px] px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+            Apply forces
+          </button>
+          <button
+            onClick={onClose}
+            aria-label="Close graph settings"
+            className="p-1 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          >
+            <X size={13} />
+          </button>
+        </div>
       </div>
 
       <section className="space-y-1.5" aria-label="Forces">
@@ -93,7 +113,12 @@ function SettingsPanel() {
 }
 
 export function Toolbar() {
-  const { nodes, edges, persist, setNodes, searchQuery, setSearchQuery } = useGraphStore()
+  const nodes = useGraphStore((s) => s.nodes)
+  const edges = useGraphStore((s) => s.edges)
+  const persist = useGraphStore((s) => s.persist)
+  const setNodes = useGraphStore((s) => s.setNodes)
+  const searchQuery = useGraphStore((s) => s.searchQuery)
+  const setSearchQuery = useGraphStore((s) => s.setSearchQuery)
   const typeFilter = useGraphStore((s) => s.typeFilter)
   const toggleType = useGraphStore((s) => s.toggleType)
   const theme = useGraphStore((s) => s.theme)
@@ -103,6 +128,7 @@ export function Toolbar() {
   const view = useGraphStore((s) => s.view)
   const setView = useGraphStore((s) => s.setView)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const isGraph = view === 'graph'
 
   const typeCounts = useMemo(() => {
     const counts = new Map()
@@ -116,7 +142,7 @@ export function Toolbar() {
   }, [nodes])
 
   const addNode = () => {
-    const id = `n-${Date.now()}`
+    const id = `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     setNodes([
       ...nodes,
       {
@@ -138,51 +164,58 @@ export function Toolbar() {
           {nodes.length} nodes · {edges.length} edges
         </span>
       </div>
-      <div className="flex items-center gap-1.5 glass glass-blur rounded-xl px-2 py-1.5 pointer-events-auto">
-        <Search size={14} className="text-[var(--text-muted)]" />
-        <input
-          data-testid="search-input"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="filter nodes..."
-          aria-label="Filter nodes by label"
-          className="bg-transparent outline-none text-[12px] w-44 placeholder:text-[var(--text-muted)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded"
-        />
-      </div>
-      <div
-        className="flex items-center gap-1 glass glass-blur rounded-xl px-1.5 py-1.5 pointer-events-auto"
-        role="group"
-        aria-label="Filter by record type"
-      >
-        {typeCounts.map(([type, count]) => {
-          const active = !typeFilter.length || typeFilter.includes(type)
-          const color = typeColor(type, theme, nodes.find((n) => n.data.type === type)?.data.color)
-          return (
-            <button
-              key={type}
-              data-testid={`filter-${type}`}
-              onClick={() => toggleType(type)}
-              aria-pressed={typeFilter.includes(type)}
-              aria-label={`Filter ${type}, ${count} nodes`}
-              className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-              style={{
-                borderColor: active ? color : 'var(--border)',
-                color: active ? color : 'var(--text-muted)',
-                opacity: active ? 1 : undefined,
-              }}
-              title={`${type}: ${count} nodes`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
-              {type} <span className="text-[var(--text-muted)]">{count}</span>
-            </button>
-          )
-        })}
-      </div>
+      {isGraph && (
+        <>
+          <div className="flex items-center gap-1.5 glass glass-blur rounded-xl px-2 py-1.5 pointer-events-auto">
+            <Search size={14} className="text-[var(--text-muted)]" />
+            <input
+              data-testid="search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="filter nodes..."
+              aria-label="Filter nodes by label"
+              className="bg-transparent outline-none text-[12px] w-44 placeholder:text-[var(--text-muted)] focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded"
+            />
+          </div>
+          <div
+            className="flex items-center gap-1 glass glass-blur rounded-xl px-1.5 py-1.5 pointer-events-auto"
+            role="group"
+            aria-label="Filter by record type"
+          >
+            {typeCounts.map(([type, count]) => {
+              const active = !typeFilter.length || typeFilter.includes(type)
+              const color = typeColor(type, theme, nodes.find((n) => n.data.type === type)?.data.color)
+              return (
+                <button
+                  key={type}
+                  data-testid={`filter-${type}`}
+                  onClick={() => toggleType(type)}
+                  aria-pressed={typeFilter.includes(type)}
+                  aria-label={`Filter ${type}, ${count} nodes`}
+                  className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  style={{
+                    borderColor: active ? color : 'var(--border)',
+                    color: active ? color : 'var(--text-muted)',
+                    opacity: active ? 1 : undefined,
+                  }}
+                  title={`${type}: ${count} nodes`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
+                  {type} <span className="text-[var(--text-muted)]">{count}</span>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
       <div className="flex-1" />
       <div className="flex items-center gap-1 glass glass-blur rounded-xl p-1 pointer-events-auto">
         <button
           data-testid="toggle-dashboard"
-          onClick={() => setView(view === 'dashboard' ? 'graph' : 'dashboard')}
+          onClick={() => {
+            setSettingsOpen(false)
+            setView(view === 'dashboard' ? 'graph' : 'dashboard')
+          }}
           aria-label={view === 'dashboard' ? 'Back to graph' : 'Open dashboard'}
           aria-pressed={view === 'dashboard'}
           className={`p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${view === 'dashboard' ? 'text-[var(--accent)]' : ''}`}
@@ -190,32 +223,38 @@ export function Toolbar() {
         >
           {view === 'dashboard' ? <Network size={16} /> : <LayoutDashboard size={16} />}
         </button>
-        <button data-testid="add-node" onClick={addNode} aria-label="Add node" className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Add node">
-          <Plus size={16} />
-        </button>
-        <button onClick={relayout} aria-label="Re-run force layout" className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Re-run force layout">
-          <RefreshCw size={16} />
-        </button>
-        <button onClick={fitView} aria-label="Zoom to fit" className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Zoom to fit">
-          <Maximize size={16} />
-        </button>
-        <button onClick={persist} aria-label="Save graph" className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Save">
-          <Save size={16} />
-        </button>
+        {isGraph && (
+          <>
+            <button data-testid="add-node" onClick={addNode} aria-label="Add node" className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Add node">
+              <Plus size={16} />
+            </button>
+            <button onClick={relayout} aria-label="Re-run force layout" className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Re-run force layout">
+              <RefreshCw size={16} />
+            </button>
+            <button onClick={fitView} aria-label="Zoom to fit" className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Zoom to fit">
+              <Maximize size={16} />
+            </button>
+            <button onClick={persist} aria-label="Save graph" className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Save">
+              <Save size={16} />
+            </button>
+          </>
+        )}
         <button onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} className="p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" title="Toggle theme">
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
-        <button
-          onClick={() => setSettingsOpen(!settingsOpen)}
-          aria-label="Graph settings"
-          aria-expanded={settingsOpen}
-          className={`p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${settingsOpen ? 'text-[var(--accent)]' : ''}`}
-          title="Graph settings"
-        >
-          <Settings2 size={16} />
-        </button>
+        {isGraph && (
+          <button
+            onClick={() => setSettingsOpen(!settingsOpen)}
+            aria-label="Graph settings"
+            aria-expanded={settingsOpen}
+            className={`p-1.5 rounded hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${settingsOpen ? 'text-[var(--accent)]' : ''}`}
+            title="Graph settings"
+          >
+            <Settings2 size={16} />
+          </button>
+        )}
       </div>
-      {settingsOpen && <SettingsPanel />}
+      {isGraph && settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
   )
 }
