@@ -28,7 +28,6 @@ import hashlib
 import json
 import os
 import re
-import re
 from pathlib import Path
 
 def _store_cap() -> int:
@@ -129,28 +128,44 @@ def entries_after_tombstone(text: str) -> list[str]:
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+|\s*\n\s*[-*]\s+|\s*\n\s*\n\s*")
 
 
+def _hard_cut(text: str) -> list[str]:
+    """Split a single unbroken chunk longer than HARD_CUT_CHARS at word boundaries."""
+    chunks: list[str] = []
+    rest = text.strip()
+    while len(rest) > HARD_CUT_CHARS:
+        head = rest[:HARD_CUT_CHARS]
+        cut = head.rfind(" ")
+        cut = cut if cut > MIN_ENTRY_CHARS else HARD_CUT_CHARS
+        chunks.append(rest[:cut].strip())
+        rest = rest[cut:].strip()
+    if rest:
+        chunks.append(rest)
+    return chunks
+
+
 def _split_long(text: str, limit: int = MAX_ENTRY_CHARS) -> list[str]:
     """Break an over-long entry at sentence boundaries, never mid-sentence.
 
     A fragment shorter than MIN_ENTRY_CHARS is merged into the previous piece
     rather than stored as a stub, so the split produces units that are each
-    self-contained. If a single sentence exceeds the limit on its own it is
-    kept whole: truncating prose would corrupt the memory it is meant to carry.
+    self-contained. Only a single unbroken sentence longer than HARD_CUT_CHARS
+    falls back to word-boundary cutting.
     """
     if len(text) <= limit:
         return [text]
-    if len(text) > HARD_CUT_CHARS:
-        # No break point exists in a chunk this long: cut at the last word
-        # boundary before HARD_CUT_CHARS so no word is split, and recurse on
-        # the remainder.
-        head = text[:HARD_CUT_CHARS]
-        cut = head.rfind(" ")
-        cut = cut if cut > MIN_ENTRY_CHARS else HARD_CUT_CHARS
-        rest = text[cut:].strip()
-        return [text[:cut].strip()] + (_split_long(rest, limit) if rest else [])
+    raw_sentences = _SENTENCE_END.split(text)
+    sentences: list[str] = []
+    for s in raw_sentences:
+        s = s.strip()
+        if not s:
+            continue
+        if len(s) > HARD_CUT_CHARS:
+            sentences.extend(_hard_cut(s))
+        else:
+            sentences.append(s)
     pieces: list[str] = []
     current = ""
-    for sentence in _SENTENCE_END.split(text):
+    for sentence in sentences:
         candidate = f"{current} {sentence}".strip() if current else sentence
         if current and len(candidate) > limit:
             pieces.append(current)
@@ -228,7 +243,7 @@ def ingest_md(conn, db_mod, root: Path = None, apply: bool = False) -> dict:
         for body in entries_after_tombstone(text):
             # This file was written by another tool, not by this process: it
             # gets the same treatment as any untrusted import.
-            if capture.scan_text(body):
+            if capture.scan_text(body) or capture.dangerous_instructions(body):
                 continue
             entries.append(context._neutralize_fence(body))
         considered += len(entries)

@@ -11,11 +11,17 @@ _FAIL = re.compile(
     r"|npm ERR!|\bAssertionError\b|Traceback \(most recent call last\)"
     r"|error\[E\d+\]|^make(\[\d+\])?: \*\*\*|^error: test failed"
     r"|\bexit code: [1-9]\d*\b|\bassertion failed\b", re.IGNORECASE)
-_PASS = re.compile(
+_PASS_IC = re.compile(
     r"\b\d+ passed\b|\ball tests passed\b|\bBUILD SUCCEEDED\b"
-    r"|^ok\s+\S+\s+[\d.]+s|\bPASSED\b|\b0 failed\b",
+    r"|^ok\s+\S+\s+[\d.]+s|\b0 failed\b",
     re.IGNORECASE | re.MULTILINE)
-_BUILD = re.compile(r"\b(build|cargo build|make all|tsc|compil)", re.IGNORECASE)
+# Uppercase pytest/runner status marker only: case-insensitive \bPASSED\b
+# misclassified ordinary English prose like "argument passed to func".
+_PASS_CS = re.compile(r"(?m)(?:^|\s|::)PASSED(?:\b|$)")
+_BUILD = re.compile(
+    r"(?i)\b(?:cargo build|npm run build|make all|tsc|compil\w*|BUILD (?:SUCCEEDED|FAILED))\b"
+)
+_READ_TOOLS = {"read", "grep", "glob", "view", "search"}
 
 
 def classify(text: str):
@@ -27,7 +33,7 @@ def classify(text: str):
     if not text or len(text) > 20000:
         return None
     failed = bool(_FAIL.search(text))
-    passed = bool(_PASS.search(text))
+    passed = bool(_PASS_IC.search(text) or _PASS_CS.search(text))
     if not failed and not passed:
         return None
     build = bool(_BUILD.search(text))
@@ -39,15 +45,18 @@ def classify(text: str):
 def extract(entries) -> list:
     """Outcome kinds from a parsed transcript's entries, in order.
 
-    Only tool results are considered: a user saying "tests pass" is not an
-    outcome, and assistant prose is not evidence of anything.
+    Only execution tool results are considered: file reads/greps can contain
+    test logs or assertions as source text, and user/assistant prose is not
+    evidence of an execution outcome.
     """
     kinds = []
     for entry in entries or []:
-        if entry.get("type") != "message":
+        if not isinstance(entry, dict) or entry.get("type") != "message":
             continue
         message = entry.get("message") or {}
         if message.get("role") != "toolResult":
+            continue
+        if str(message.get("toolName") or "").lower() in _READ_TOOLS:
             continue
         text = message.get("content")
         if isinstance(text, list):

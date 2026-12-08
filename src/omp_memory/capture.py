@@ -103,6 +103,7 @@ _CONTENT_SKIP = re.compile(
     r"|\bObserved failure:", re.I
 )
 _TOKEN_RE = re.compile(r"\w{3,}")
+_PATH_TOKEN_RE = re.compile(r"(?:^|[\s'\"(,=:])(/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+)")
 _DEFAULT_SESSIONS = ""  # empty = auto from env
 
 # Keep at module level so callers can mutate before calling extract()
@@ -131,8 +132,13 @@ EVENT_TAG_PREFIX = "event:"
 SECRET_PATTERNS = [
     ("api_key", r"sk-[A-Za-z0-9_\-]{8,}"),
     ("api_key", r"(?:sk|pk)_(?:live|test)_[A-Za-z0-9]{8,}"),
-    ("github_token", r"ghp_[A-Za-z0-9]{20,}"),
+    ("github_token", r"(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"),
+    ("gitlab_token", r"glpat-[A-Za-z0-9_\-]{20,}"),
+    ("slack_token", r"xox[bpas]-[A-Za-z0-9\-]{10,}"),
+    ("google_key", r"AIza[0-9A-Za-z_\-]{35}"),
     ("aws_key", r"AKIA[0-9A-Z]{16}"),
+    ("jwt", r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
+    ("db_url", r"(?i)(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/@]+:[^@\s]+@"),
     ("bearer", r"(?i)bearer\s+[A-Za-z0-9._-]{20,}"),
     ("private_key", r"-----BEGIN [A-Z ]+PRIVATE KEY-----"),
     ("assignment", r"(?i)(?:password|passwd|secret|api_key|apikey|token|credential)\s*[=:]\s*\S{6,}"),
@@ -236,7 +242,12 @@ def _normalize_entry(entry: dict) -> dict:
             role = "toolResult"
             content = " ".join(str(b.get("content") or "") for b in content
                                if isinstance(b, dict))
-        return {"type": "message", "message": {"role": role, "content": content}}
+        out_entry = {"type": "message", "message": {"role": role, "content": content}}
+        if entry.get("timestamp"):
+            out_entry["timestamp"] = entry["timestamp"]
+        if message.get("toolName"):
+            out_entry["message"]["toolName"] = message["toolName"]
+        return out_entry
     return entry
 
 
@@ -249,7 +260,9 @@ def _read_entries(path: Path) -> list[dict]:
                 if not line:
                     continue
                 try:
-                    out.append(_normalize_entry(json.loads(line)))
+                    obj = json.loads(line)
+                    if isinstance(obj, dict):
+                        out.append(_normalize_entry(obj))
                 except json.JSONDecodeError:
                     continue
     except OSError:
@@ -390,9 +403,8 @@ def _event_candidates(seg: dict, session_id: str, project_id: str,
                     failures.append(f"{name}: {_clip(_failure_line(body), 200)}")
                 # track file tool calls
                 if name in ("bash", "shell"):
-                    for word in _TOKEN_RE.findall(body):
-                        if "/" in word and word.startswith("/"):
-                            files[word] = files.get(word, 0) + 1
+                    for word in _PATH_TOKEN_RE.findall(body):
+                        files[word] = files.get(word, 0) + 1
         # Custom entries carry file paths
         if t == "custom":
             payload = e.get("custom") or e.get("data") or {}
@@ -548,6 +560,8 @@ def capture_session(
 
     Returns a summary dict.
     """
+    if dry_run:
+        apply = False
     if session_path is None:
         session_path = latest_session()
     if session_path is None:
@@ -561,6 +575,8 @@ def capture_session(
     # assignment cannot bind an outcome to what was actually shown.
     sid = session_id or Path(session_path).stem
     candidates = extract_lessons(entries, session_path)
+    for cand in candidates:
+        cand["session_id"] = sid
 
     if not candidates:
         return {
@@ -588,11 +604,14 @@ def capture_session(
             "apply": False,
         }
 
+    from .context import _neutralize_fence
     # Write each candidate that doesn't already exist (content-identity dedup)
     written = 0
     staged = 0
     quarantined = []
     for cand in candidates:
+        cand["content"] = _neutralize_fence(cand["content"])
+        cand["evidence"] = _neutralize_fence(str(cand.get("evidence") or ""))
         existing = db_mod.find_record(
             conn,
             cand["rtype"],
@@ -602,7 +621,8 @@ def capture_session(
         )
         if existing:
             continue
-        danger = dangerous_instructions(cand["content"])
+        danger = (dangerous_instructions(cand["content"])
+                  or dangerous_instructions(cand["evidence"]))
         if danger:
             # A transcript is attacker-influenced text. Instruction-shaped
             # candidates never land directly; the operator decides.

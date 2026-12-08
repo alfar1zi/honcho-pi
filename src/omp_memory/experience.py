@@ -73,6 +73,7 @@ def _topic_clusters(conn: sqlite3.Connection) -> list:
     """
     rows = conn.execute(
         "SELECT id, type, content, project_id, session_id, tags, source FROM records"
+        " WHERE superseded_by = ''"
         " ORDER BY created_at").fetchall()
     if len(rows) < _MIN_GROUP:
         return []
@@ -205,12 +206,12 @@ def contrastive_pairs(conn: sqlite3.Connection) -> list:
     """
     failures = conn.execute(
         "SELECT id, content FROM records WHERE tags LIKE '%failure%'"
-        " ORDER BY created_at").fetchall()
+        " AND superseded_by = '' ORDER BY created_at").fetchall()
     if not failures:
         return []
     successes = conn.execute(
         "SELECT id, content, type FROM records"
-        " WHERE verified=1 AND type IN ('FACT','RULE')"
+        " WHERE verified=1 AND superseded_by = '' AND type IN ('FACT','RULE')"
         " ORDER BY created_at").fetchall()
     if not successes:
         return []
@@ -280,7 +281,8 @@ def reflect(conn: sqlite3.Connection, apply: bool = False) -> dict:
     reflective = sum(1 for c in fresh if c["rtype"] == "REFLECTIVE")
     if apply:
         for c in fresh:
-            db.upsert_record(conn, c["rtype"], c["content"],
+            content = c["content"][:db.MAX_RECORD_CHARS]
+            db.upsert_record(conn, c["rtype"], content,
                              evidence=c["evidence"], verified=0,
                              confidence=c["confidence"], source=c["source"],
                              tags=c["tags"], event_id=c["event_id"],
@@ -288,8 +290,11 @@ def reflect(conn: sqlite3.Connection, apply: bool = False) -> dict:
             have.add(c["event_id"])
             written += 1
         for p in pairs:
-            content = (f"Lesson from failure: {p['failure']} "
-                       f"-> worked instead: {p['success']}")
+            peid = "pair:" + db.sha(f"{p['failure_id']}:{p['success_id']}")[:16]
+            if peid in have:
+                continue
+            content = (f"Lesson from failure: {p['failure'][:900]} "
+                       f"-> worked instead: {p['success'][:900]}")[:db.MAX_RECORD_CHARS]
             rid = db.upsert_record(conn, "REFLECTIVE", content,
                                    evidence=f"paired records "
                                             f"{p['failure_id']} and "
@@ -297,9 +302,10 @@ def reflect(conn: sqlite3.Connection, apply: bool = False) -> dict:
                                    verified=0, confidence=0.5,
                                    source=_EXPERIENCE_SOURCE,
                                    tags="reflective,experience",
-                                   parent_id=f"{p['failure_id']},"
-                                             f"{p['success_id']}")
+                                   event_id=peid,
+                                   parent_id=f"{p['failure_id']},{p['success_id']}")
             if rid:
+                have.add(peid)
                 written += 1
                 reflective += 1
     return {"procedural": sum(1 for c in fresh

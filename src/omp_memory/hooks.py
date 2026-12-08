@@ -30,28 +30,48 @@ def settings_path() -> Path:
 def _command(action: str) -> str:
     # The CLI subcommand, not a generated shell script: one code path, no
     # quoting to get wrong, and it works on every platform Python runs on.
-    return f"{sys.executable} -m omp_memory hook {action}"
+    exe = sys.executable
+    if " " in exe:
+        exe = f'"{exe}"'
+    return f"{exe} -m omp_memory hook {action}"
+
+
+def _is_our_command(cmd: object, action: str) -> bool:
+    if not isinstance(cmd, str):
+        return False
+    return cmd == _command(action) or cmd.rstrip().endswith(f"-m omp_memory hook {action}")
 
 
 def _groups(settings: dict, event: str) -> list:
-    return settings.setdefault("hooks", {}).setdefault(event, [])
+    hooks = settings.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        hooks = settings["hooks"] = {}
+    groups = hooks.setdefault(event, [])
+    if not isinstance(groups, list):
+        groups = hooks[event] = []
+    return groups
 
 
-def _has_command(settings: dict, event: str, command: str) -> bool:
+def _has_command(settings: dict, event: str, action: str) -> bool:
     for group in _groups(settings, event):
-        for handler in group.get("hooks", []):
-            if handler.get("command") == command:
+        if not isinstance(group, dict):
+            continue
+        for handler in group.get("hooks") or []:
+            if isinstance(handler, dict) and _is_our_command(handler.get("command"), action):
                 return True
     return False
 
 
-def _remove_command(settings: dict, event: str, command: str) -> bool:
+def _remove_command(settings: dict, event: str, action: str) -> bool:
     removed = False
     groups = _groups(settings, event)
     for group in list(groups):
-        handlers = [h for h in group.get("hooks", [])
-                    if h.get("command") != command]
-        if len(handlers) != len(group.get("hooks", [])):
+        if not isinstance(group, dict):
+            continue
+        existing = group.get("hooks") or []
+        handlers = [h for h in existing
+                    if not (isinstance(h, dict) and _is_our_command(h.get("command"), action))]
+        if len(handlers) != len(existing):
             removed = True
         if handlers:
             group["hooks"] = handlers
@@ -64,6 +84,16 @@ def _remove_command(settings: dict, event: str, command: str) -> bool:
     return removed
 
 
+def _apply_install_dict(settings: dict) -> bool:
+    changed = False
+    for event, action in HOOK_EVENTS:
+        if not _has_command(settings, event, action):
+            _groups(settings, event).append(
+                {"hooks": [{"type": "command", "command": _command(action)}]})
+            changed = True
+    return changed
+
+
 def install_claude_code(dry_run: bool = False, uninstall: bool = False) -> dict:
     """Merge or remove our two hooks, touching nothing else in the file."""
     path = settings_path()
@@ -73,40 +103,51 @@ def install_claude_code(dry_run: bool = False, uninstall: bool = False) -> dict:
         settings = json.loads(original_text) if original_text.strip() else {}
     except json.JSONDecodeError as exc:
         return {"error": f"{path} is not valid JSON: {exc}", "path": str(path)}
+    if not isinstance(settings, dict):
+        return {"error": f"{path} must contain a JSON object", "path": str(path)}
 
     changed = False
     if uninstall:
         for event, action in HOOK_EVENTS:
-            if _remove_command(settings, event, _command(action)):
+            if _remove_command(settings, event, action):
                 changed = True
         plan = "remove the two memory hooks"
     else:
-        for event, action in HOOK_EVENTS:
-            command = _command(action)
-            if not _has_command(settings, event, command):
-                _groups(settings, event).append(
-                    {"hooks": [{"type": "command", "command": command}]})
-                changed = True
+        changed = _apply_install_dict(settings)
         plan = "add SessionStart (push digest) and SessionEnd (capture)"
 
     new_text = json.dumps(settings, indent=2) + "\n"
+    # Check whether the backup still matches the exact file we produced at
+    # install time. If the operator edited settings.json since installing,
+    # never clobber their edits with the stale backup; edit cleanly instead.
+    can_restore_backup = False
+    if uninstall and backup.is_file():
+        try:
+            bak_obj = json.loads(backup.read_text(encoding="utf-8"))
+            if isinstance(bak_obj, dict):
+                _apply_install_dict(bak_obj)
+                expected = json.dumps(bak_obj, indent=2) + "\n"
+                can_restore_backup = (original_text == expected)
+        except (OSError, json.JSONDecodeError):
+            can_restore_backup = False
+
     result = {"path": str(path), "changed": changed, "plan": plan,
               "dry_run": dry_run}
     if dry_run:
         result["before"] = original_text
-        result["after"] = new_text
+        result["after"] = backup.read_text(encoding="utf-8") if can_restore_backup else new_text
         return result
     if not changed:
         return result
 
     path.parent.mkdir(parents=True, exist_ok=True)
     if uninstall:
-        if backup.is_file():
-            # Restore the exact bytes we replaced, so an uninstall really is
-            # an undo rather than a re-serialisation that may reorder keys.
+        if can_restore_backup:
             shutil.copyfile(backup, path)
             backup.unlink()
             return result
+        if backup.is_file():
+            backup.unlink()
     elif not backup.is_file() and original_text:
         backup.write_text(original_text, encoding="utf-8")
     path.write_text(new_text, encoding="utf-8")
@@ -152,11 +193,14 @@ def session_end(payload: dict) -> dict:
     if not path.is_file():
         return {"skipped": f"transcript not found: {raw}"}
     from . import capture
-    conn = db.connect()
-    db.init_db(conn)
     try:
-        return capture.capture_session(
-            db, conn, session_path=path, apply=True,
-            session_id=str(payload.get("session_id") or ""))
-    finally:
-        conn.close()
+        conn = db.connect()
+        try:
+            db.init_db(conn)
+            return capture.capture_session(
+                db, conn, session_path=path, apply=True,
+                session_id=str(payload.get("session_id") or ""))
+        finally:
+            conn.close()
+    except Exception as exc:  # a hook must never break the host session
+        return {"skipped": f"memory unavailable: {exc}"}

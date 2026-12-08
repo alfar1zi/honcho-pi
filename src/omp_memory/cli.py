@@ -189,9 +189,11 @@ def _append_jsonl(session: str, project: str, args, content: str) -> None:
 
 def _audit(action: str, detail: str, session: str, project: str) -> None:
     log = _memory_dir() / "audit.log"
+    clean = lambda s: " ".join(str(s or "").replace("\r", " ").splitlines())
     line = (
         f"[{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}] "
-        f"action={action} session={session} project={project} detail={detail}\n"
+        f"action={clean(action)} session={clean(session)} "
+        f"project={clean(project)} detail={clean(detail)}\n"
     )
     try:
         with log.open("a", encoding="utf-8", newline="\n") as fh:
@@ -247,6 +249,12 @@ def cmd_search(args) -> int:
         print(f"{row['id']}  [{row['type']}]  conf={row['confidence']:.2f}  {row['content']}")
         if row.get("evidence"):
             print(f"    evidence: {row['evidence']}")
+        if args.explain and row.get("explain"):
+            print(f"    explain: {json.dumps(row['explain'], sort_keys=True)}")
+        if args.expand and row.get("window"):
+            for w in row["window"]:
+                if w["id"] != row["id"]:
+                    print(f"    neighbour {w['id']}: {w.get('content', '')[:120]}")
     return 0
 
 
@@ -280,7 +288,8 @@ def cmd_context(args) -> int:
     """Emit a fenced memory-context block for prompt injection."""
     conn = _open()
     try:
-        rows = db.search(conn, args.query, limit=args.limit, project_id=args.project)
+        rows = db.recall(conn, args.query, limit=args.limit,
+                         project_id=args.project, full=True)
     finally:
         conn.close()
     body = "\n".join(f"- [{r['type']}] {r['content']}" for r in rows)
@@ -392,14 +401,17 @@ def cmd_maintenance(args) -> int:
     try:
         op = args.op
         if op == "decay":
-            print(json.dumps({"decayed": db.apply_decay(conn)}, indent=2, sort_keys=True))
+            print(json.dumps({"decayed": db.apply_decay(conn),
+                              "consolidated": db.consolidate(conn)},
+                             indent=2, sort_keys=True))
         elif op == "forget_cold":
             print(json.dumps(db.forget_cold(conn, apply=args.apply), indent=2, sort_keys=True))
         elif op == "promote":
             print(json.dumps({"promotion": db.promote_hot(conn)}, indent=2, sort_keys=True))
         elif op == "sleep":
-            print(json.dumps(db.sleep_pass(conn, apply=args.apply),
-                             indent=2, sort_keys=True))
+            report = db.sleep_pass(conn, apply=args.apply)
+            report["anchors"] = db.check_anchors(conn, apply=args.apply)
+            print(json.dumps(report, indent=2, sort_keys=True))
         elif op == "reflect":
             from . import experience
             print(json.dumps(experience.reflect(conn, apply=args.apply),
@@ -585,6 +597,7 @@ def cmd_backup(args) -> int:
         print("backup failed: database missing or unreadable", file=sys.stderr)
         return 1
     print(f"backup: {path}")
+    return 0
 
 
 def cmd_mirror(args) -> int:
@@ -634,7 +647,7 @@ def cmd_unpack(args) -> int:
     try:
         result = db.import_pack(conn, args.file)
     except (ValueError, OSError) as e:
-        print(f"unpack: {e}")
+        print(f"unpack: {e}", file=sys.stderr)
         return 1
     finally:
         conn.close()
@@ -975,6 +988,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="capture: run the abstraction pass afterwards")
     p.add_argument("--staging", action="store_true",
                    help="capture: park candidates for review instead of writing")
+    p.add_argument("--session", default="",
+                   help="capture: explicit session id to tag outcomes")
     p.add_argument("--pending-id", type=int, default=None,
                    help="approve/reject: the pending write id")
     p.add_argument("--a", default=None, help="not_conflict: first record id")

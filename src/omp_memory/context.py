@@ -46,6 +46,10 @@ def sanitize_context(text: str) -> str:
     return text
 
 
+_OPEN_TAG_RE = re.compile(r"<\s*memory-context\s*>", re.IGNORECASE)
+_CLOSE_TAG_RE = re.compile(r"</\s*memory-context\s*>", re.IGNORECASE)
+
+
 def _partial_tag_suffix(text: str) -> int:
     """Length of the trailing run that is a proper prefix of a fence tag.
 
@@ -53,11 +57,20 @@ def _partial_tag_suffix(text: str) -> int:
     "<memory-con". Emitting it would leak the tag and break the next delta's
     match. Hold the suffix back until the next feed resolves it.
     """
-    limit = min(len(text), _MAX_TAG_LEN - 1)
+    low = text.lower()
+    limit = min(len(low), _MAX_TAG_LEN - 1)
     for size in range(limit, 0, -1):
-        tail = text[-size:]
+        tail = low[-size:]
         if _OPEN_TAG.startswith(tail) or _CLOSE_TAG.startswith(tail):
             return size
+    # Also hold a short trailing `<` plus whitespace + partial tag name.
+    lt = low.rfind("<")
+    if lt != -1 and len(low) - lt <= _MAX_TAG_LEN + 8 and ">" not in low[lt:]:
+        compact = "<" + low[lt + 1:].lstrip()
+        if compact.startswith("</"):
+            compact = "</" + compact[2:].lstrip()
+        if _OPEN_TAG.startswith(compact) or _CLOSE_TAG.startswith(compact):
+            return len(low) - lt
     return 0
 
 
@@ -85,31 +98,34 @@ class StreamingContextScrubber:
         tail_start = 0
 
         while i < n:
-            open_idx = buf.find(self._OPEN_TAG, i)
-            close_idx = buf.find(self._CLOSE_TAG, i)
+            m_open = _OPEN_TAG_RE.search(buf, i)
+            m_close = _CLOSE_TAG_RE.search(buf, i)
 
-            if open_idx == -1 and close_idx == -1:
+            if m_open is None and m_close is None:
                 tail_start = i
                 i = n
                 break
 
-            candidates = [idx for idx in (open_idx, close_idx) if idx != -1]
-            next_idx = min(candidates)
+            candidates = [m for m in (m_open, m_close) if m is not None]
+            nxt = min(candidates, key=lambda m: m.start())
 
-            if not self._in_span and next_idx > i:
-                out.append(buf[i:next_idx])
+            if not self._in_span and nxt.start() > i:
+                out.append(buf[i:nxt.start()])
 
-            if next_idx == open_idx and (close_idx == -1 or open_idx <= close_idx):
+            if nxt is m_open:
                 self._in_span = True
-                i = open_idx + len(self._OPEN_TAG)
             else:
                 self._in_span = False
-                i = close_idx + len(self._CLOSE_TAG)
+            i = nxt.end()
             tail_start = i
 
         tail = buf[tail_start:]
         if self._in_span:
-            self._buf = tail
+            # Discard dropped interior text to prevent unbounded buffering when
+            # an open tag is never closed; keep only enough tail to catch a
+            # closing tag straddling the next chunk.
+            keep = _MAX_TAG_LEN + 8
+            self._buf = tail[-keep:] if len(tail) > keep else tail
         else:
             held = _partial_tag_suffix(tail)
             if held:
@@ -119,7 +135,7 @@ class StreamingContextScrubber:
                 out.append(tail)
                 self._buf = ""
 
-        return "".join(out)
+        return _INTERNAL_NOTE_RE.sub("", "".join(out))
 
     def flush(self) -> str:
         tail = self._buf
@@ -128,7 +144,8 @@ class StreamingContextScrubber:
             return ""
         # A dangling partial tag at end of stream is not user-visible text.
         held = _partial_tag_suffix(tail)
-        return tail[:-held] if held else tail
+        emitted = tail[:-held] if held else tail
+        return _INTERNAL_NOTE_RE.sub("", emitted)
 
     def __len__(self) -> int:
         return len(self._buf)

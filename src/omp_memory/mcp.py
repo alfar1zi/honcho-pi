@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import math
 import os
 import secrets
 import sqlite3
@@ -68,10 +69,11 @@ def _server_source(user: str = "") -> str:
     """The write source for this connection. Same caller, same source."""
     if not user:
         return _SERVER_SOURCE
-    src = _SERVER_SOURCES.get(user)
-    if src is None:
-        src = _SERVER_SOURCES[user] = "mcp:" + secrets.token_urlsafe(8)
-    return src
+    with _writer_lock:
+        src = _SERVER_SOURCES.get(user)
+        if src is None:
+            src = _SERVER_SOURCES[user] = "mcp:" + secrets.token_urlsafe(8)
+        return src
 
 # Last recall result per user ("" for single-tenant). Reinforce without an id
 # targets these: the agent that just used a recalled memory does not always
@@ -98,14 +100,15 @@ def _default_home() -> Path:
 def resolve_db_path(user: str = "") -> Path:
     """Per-user database path. Empty user -> single-tenant layout."""
     explicit = os.environ.get("OMP_MEMORY_DB")
-    home = _default_home()
     if user:
         # Token identities must never collide, and must not leak into a path
         # name a filesystem dislikes; hash them.
-        return home / "users" / db.sha(f"user:{user}") / "memory.db"
+        return _default_home() / "users" / db.sha(f"user:{user}") / "memory.db"
     if explicit:
         return Path(explicit).expanduser()
-    return home / "memory.db"
+    if os.environ.get("HONCHO_HOME") or os.environ.get("PI_CODING_AGENT_DIR"):
+        return _default_home() / "memory.db"
+    return Path(db.DB_PATH).expanduser()
 
 _writer_lock = threading.RLock()
 _local = threading.local()
@@ -202,7 +205,7 @@ def _as_float(value, default: float) -> float:
         parsed = float(value)
     except (TypeError, ValueError):
         return default
-    if parsed != parsed:  # NaN
+    if not math.isfinite(parsed):
         return default
     return parsed
 
@@ -226,7 +229,10 @@ def _clip(text: str, limit: int = MAX_CONTENT) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
-_MEM_TOOLS = {"recall", "remember", "reinforce", "forget", "stats", "handoff", "maintenance", "capture"}
+_MEM_TOOLS = {
+    "recall", "remember", "reinforce", "forget", "stats",
+    "handoff", "maintenance", "capture", "digest",
+}
 
 
 def _auto_recall_block(user: str, tool_name: str, args: Dict[str, Any]) -> str:
@@ -235,16 +241,15 @@ def _auto_recall_block(user: str, tool_name: str, args: Dict[str, Any]) -> str:
         str(v) for v in [tool_name] + list(args.values()) if v
     ).strip()[:200]
     try:
-        conn = get_conn(user)
-        try:
+        with _writer_lock:
+            conn = get_conn(user)
             rows = db.recall(conn, query, limit=4, full=True)
-        finally:
-            conn.close()
     except Exception:  # noqa: BLE001 - injection must never break the tool
         return ""
     if not rows:
         return ""
-    _recalled_users.add(user)
+    with _writer_lock:
+        _recalled_users.add(user)
     out = ["[Auto-recall] matching memories for this session's first call:"]
     for r in rows:
         out.append(
@@ -268,6 +273,8 @@ def tool_recall(args: Dict[str, Any], user: str = "") -> str:
         verified_only = bool(args.get("verified_only"))
         min_confidence = _as_float(args.get("min_confidence"), 0.0)
         about_peer = args.get("about_peer")
+        explain = bool(args.get("explain"))
+        expand = max(0, min(int(_as_float(args.get("expand"), 0)), 20))
         # recall() reranks and takes the same confidence filters, so every
         # query path keeps the same ranking instead of silently downgrading
         # filtered queries to plain lexical order.
@@ -276,7 +283,8 @@ def tool_recall(args: Dict[str, Any], user: str = "") -> str:
                          session_id=session,
                          verified_only=verified_only,
                          min_confidence=min_confidence,
-                         about_peer=about_peer, as_of=args.get("as_of"))
+                         about_peer=about_peer, as_of=args.get("as_of"),
+                         expand=expand, explain=explain)
         if not rows:
             return f"No memory matched: {query!r}"
         _last_recall[user] = [r["id"] for r in rows]
@@ -302,13 +310,23 @@ def tool_recall(args: Dict[str, Any], user: str = "") -> str:
         for r in rows:
             flag = "verified" if r["verified"] else "unverified"
             trust = db.effective_trust(r)
-            out.append(
+            line = (
                 f"- [{r['type']}] {_clip(r['content'], 500)}\n"
                 f"  id={r['id']} confidence={float(r['confidence']):.2f} {flag}"
                 f" trust={trust}"
                 + (f" evidence={_one_line(r['evidence'], 200)}"
                    if r["evidence"] else "")
             )
+            if explain and r.get("explain"):
+                line += f"\n  explain={json.dumps(r['explain'], sort_keys=True)}"
+            if expand and r.get("window"):
+                win = "; ".join(
+                    f"{w['id']}: {_one_line(w.get('content', ''), 120)}"
+                    for w in r["window"] if w["id"] != r["id"]
+                )
+                if win:
+                    line += f"\n  window={win}"
+            out.append(line)
         cf = db.conflicts(conn, [r["id"] for r in rows])
         if cf:
             out.append("Possible contradictions (judge, do not auto-merge):")
@@ -343,6 +361,15 @@ def tool_handoff(args: Dict[str, Any], user: str = "") -> str:
     from . import handoff as _handoff
 
     session = str(args.get("session") or "").strip()
+    if session and user:
+        # Multi-tenant HTTP mode: never let a remote token read arbitrary host files.
+        sessions_root = _handoff.sessions_dir().resolve()
+        try:
+            target = Path(session).expanduser().resolve()
+            if not target.is_relative_to(sessions_root):
+                return "handoff: session path outside sessions directory is refused"
+        except OSError:
+            return "handoff: invalid session path"
     budget = int(_as_float(args.get("chars"), _handoff.DEFAULT_CHARS))
     try:
         result = _handoff.build(budget, session or None)
@@ -385,51 +412,61 @@ def tool_remember(args: Dict[str, Any], user: str = "") -> str:
                 return (f"remember: quarantined as pending write {pid} "
                         f"({danger[0][0]}); an operator must approve it with: "
                         f"omp-memory maintenance approve --pending-id {pid}")
+        # Validate anchor_path BEFORE inserting into the DB so a bad or
+        # oversized path never leaves a partial record behind, and bound the
+        # read size so a device/huge file cannot OOM the server.
+        anchor_path = str(args.get("anchor_path") or "").strip()
+        anchor_sha = ""
+        if anchor_path:
+            if user:
+                return "remember: anchor_path is disabled in multi-tenant HTTP mode"
+            ap = Path(anchor_path).expanduser()
+            try:
+                if not ap.is_file():
+                    return f"remember: anchor_path not readable: {anchor_path}"
+                anchor_sha = db._hash_file_bounded(ap)
+            except (OSError, ValueError):
+                return f"remember: anchor_path not readable: {anchor_path}"
         # Trust boundary: an agent cannot verify itself, name its own source,
         # or self-assign high confidence. `verified` from the arguments is
         # dropped (reported below), the source is this server's, and the store
         # caps a claimed confidence.
         wanted_verified = bool(args.get("verified"))
-        result = db.remember(
-            conn,
-            rtype=rtype,
-            content=_clip(content),
-            evidence=_clip(_neutralize_fence(str(args.get("evidence") or ""))),
-            verified=0,
-            confidence=_as_float(args.get("confidence"), 0.6),
-            trust=db.TRUST_CLAIMED,
-            source=_server_source(user),
-            tags=str(args.get("tags") or ""),
-            session_id=str(args.get("session") or ""),
-            project_id=str(args.get("project") or ""),
-            about_peer=str(args.get("about_peer") or ""),
-            importance=_as_float(args.get("importance"), 0.5),
-            cue=str(args.get("cue") or ""),
-            parent_id=str(args.get("parent") or ""),
-        )
+        try:
+            result = db.remember(
+                conn,
+                rtype=rtype,
+                content=_clip(content),
+                evidence=_clip(_neutralize_fence(str(args.get("evidence") or ""))),
+                verified=0,
+                confidence=_as_float(args.get("confidence"), 0.6),
+                trust=db.TRUST_CLAIMED,
+                source=_server_source(user),
+                tags=str(args.get("tags") or ""),
+                session_id=str(args.get("session") or ""),
+                project_id=str(args.get("project") or ""),
+                about_peer=str(args.get("about_peer") or ""),
+                importance=_as_float(args.get("importance"), 0.5),
+                cue=str(args.get("cue") or ""),
+                parent_id=str(args.get("parent") or ""),
+            )
+        except ValueError as exc:
+            return f"remember: refused, {exc}"
         rid = result["id"]
+        rec_now = db.get_record(conn, rid) or {}
+        is_attested = rec_now.get("trust") == db.TRUST_ATTESTED
         # Temporal validity + code anchor (v15): set after the write so the
-        # content identity path stays untouched. anchor_sha defaults to the
-        # file's current hash so check_anchors has a baseline.
-        anchor_path = str(args.get("anchor_path") or "")
+        # content identity path stays untouched, but never let an untrusted
+        # claimed write alter validity/anchor on an operator-attested record.
         valid_from = str(args.get("valid_from") or "")
         valid_until = str(args.get("valid_until") or "")
-        if valid_from or valid_until:
-            # Re-apply on the same id only updates the window, but the second
-            # call supplied no evidence/verified/confidence, so it would have
-            # rewritten those to their defaults on the same row.
+        if (valid_from or valid_until) and not is_attested:
             db.set_validity(conn, rid, valid_from=valid_from,
                             valid_until=valid_until)
-        if anchor_path:
-            import hashlib
-            try:
-                with open(anchor_path, "rb") as f:
-                    sha = hashlib.sha256(f.read()).hexdigest()
-            except OSError:
-                return f"remember: anchor_path not readable: {anchor_path}"
+        if anchor_path and anchor_sha and not is_attested:
             conn.execute(
                 "UPDATE records SET anchor_path=?, anchor_sha=? WHERE id=?",
-                (anchor_path, sha, rid))
+                (anchor_path, anchor_sha, rid))
             conn.commit()
         rec = db.get_record(conn, rid) or {}
         out = (
@@ -464,14 +501,23 @@ def tool_reinforce(args: Dict[str, Any], user: str = "") -> str:
         content = _neutralize_fence(str(args.get("content") or "").strip())
         evidence = _neutralize_fence(str(args.get("evidence") or "").strip())
         if content:
+            if len(content) > db.MAX_RECORD_CHARS:
+                return (f"reinforce: content is {len(content)} chars, over the "
+                        f"{db.MAX_RECORD_CHARS} limit")
             leaked = _scan_secret(content + " " + evidence)
             if leaked:
                 return f"reinforce: {leaked} detected in correction content"
+            from . import capture as _capture
+            danger = _capture.dangerous_instructions(content)
+            if danger:
+                return (f"reinforce: refused dangerous instruction ({danger[0][0]}); "
+                        "an operator must apply this change via the CLI")
         try:
             new_conf = db.reinforce(conn, rid, signal,
                                     content=content or None,
                                     evidence=evidence,
-                                    source=_server_source(user))
+                                    source=_server_source(user),
+                                    caller_trust=db.TRUST_CLAIMED)
         except ValueError as exc:
             return f"reinforce: {exc}"
         out = f"Reinforced {rid} with {signal} -> confidence {new_conf:.2f}"
@@ -487,27 +533,9 @@ def tool_forget(args: Dict[str, Any], user: str = "") -> str:
         rid = str(args.get("id") or "").strip()
         if not rid:
             return "forget: id is required"
-        rec = db.get_record(conn, rid)
+        rec = db.forget_record(conn, rid, reason="forgotten via MCP")
         if not rec:
             return f"forget: no record {rid}"
-        # reinforcement rows hold an FK to records; delete children first or the
-        # parent delete fails with FOREIGN KEY constraint failed. The graveyard
-        # row is written before the delete so a crash leaves an audit trail
-        # instead of a silently missing record, matching forget_cold(). REPLACE
-        # because the same content can be forgotten, re-created and forgotten
-        # again; a plain INSERT would then fail on the PRIMARY KEY.
-        conn.execute(
-            "INSERT OR REPLACE INTO forgotten_graveyard (id, type, content, reason, ts)"
-            " SELECT id, type, content, 'forgotten via MCP', ? FROM records WHERE id=?",
-            (db.now_iso(), rid),
-        )
-        conn.execute("DELETE FROM reinforcement WHERE record_id=?", (rid,))
-        conn.execute("DELETE FROM records WHERE id=?", (rid,))
-        conn.commit()
-        # secure_delete scrubs ordinary pages; the FTS index needs its own
-        # rewrite or the forgotten text stays readable in the db file.
-        db.purge_fts_free_pages(conn)
-        conn.commit()
         return f"Forgot {rid} ({rec['type']})"
     return with_conn(user, body)
 
@@ -572,6 +600,21 @@ def tool_maintenance(args: Dict[str, Any], user: str = "") -> str:
             pid = args.get("pending_id")
             if pid is None:
                 return f"maintenance: {op} needs pending_id (see op=pending)"
+            if op == "approve":
+                # Quarantine boundary: an MCP agent must never self-approve a
+                # quarantined dangerous instruction or its own staged write.
+                prow = conn.execute(
+                    "SELECT content, source FROM pending_writes WHERE id=?",
+                    (int(pid),)).fetchone()
+                if prow is not None:
+                    from . import capture as _capture
+                    if _capture.dangerous_instructions(prow["content"]):
+                        return (f"maintenance: pending {pid} contains dangerous "
+                                "instructions and must be approved by an operator "
+                                f"via CLI: omp-memory maintenance approve --pending-id {pid}")
+                    if prow["source"] == _server_source(user):
+                        return (f"maintenance: pending {pid} was staged by this "
+                                "agent and must be approved by an operator via CLI")
             try:
                 result = db.decide_pending(conn, int(pid), approve=(op == "approve"))
             except (KeyError, db.NotFound):
@@ -649,8 +692,9 @@ TOOLS: List[Dict[str, Any]] = [
                 "confidence": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.6},
                 "tags": {"type": "string"},
                 "project": {"type": "string"},
-                "source": {"type": "string"},
                 "session": {"type": "string"},
+                "about_peer": {"type": "string",
+                               "description": "Peer/person this fact is about."},
                 "parent": {"type": "string",
                            "description": ("Record id this one derives from. A subagent "
                                            "delegated one slice of a task writes with the "
@@ -722,10 +766,14 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "op": {"type": "string",
                        "enum": ["decay", "sleep", "reflect", "forget_cold",
-                                "promote", "capture", "review", "pending", "approve",
-                                "reject", "not_conflict"]},
+                                "promote", "capture", "ingest_md", "review",
+                                "pending", "approve", "reject", "not_conflict"]},
                 "apply": {"type": "boolean",
                           "description": "forget_cold: actually delete; capture/reflect: write"},
+                "reflect": {"type": "boolean",
+                            "description": "capture: run experience reflection after writing"},
+                "session": {"type": "string",
+                            "description": "capture: explicit session id to tag outcomes"},
                 "staging": {"type": "boolean",
                             "description": "capture: park candidates for approve/reject"},
                 "pending_id": {"type": "integer",
@@ -910,7 +958,11 @@ def _handle_message(msg: Dict[str, Any], user: str = "") -> Optional[Dict[str, A
 
     if method == "tools/call":
         name = params.get("name")
-        args = params.get("arguments") or {}
+        args = params.get("arguments")
+        if args is None:
+            args = {}
+        if not isinstance(args, dict):
+            return _error(req_id, -32602, "invalid params: arguments must be an object")
         handler = _HANDLERS.get(name)
         if handler is None:
             return _error(req_id, -32602, f"unknown tool: {name}")
@@ -965,11 +1017,59 @@ def serve_stdio() -> None:
 # Transport: http (streamable single-POST JSON-RPC, bearer auth)
 # --------------------------------------------------------------------------
 
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _close_thread_conns() -> None:
+    conns = getattr(_local, "conns", None)
+    if not conns:
+        return
+    for conn in list(conns.values()):
+        try:
+            conn.close()
+        except sqlite3.Error:
+            pass
+    conns.clear()
+
+
 class _Handler(BaseHTTPRequestHandler):
     tokens: set = set()
 
     def log_message(self, fmt: str, *args) -> None:  # quieter default logging
         sys.stderr.write("[honcho-http] " + (fmt % args) + "\n")
+
+    def _port(self) -> int:
+        try:
+            return int(self.server.server_address[1])
+        except (AttributeError, IndexError, TypeError, ValueError):
+            return 0
+
+    def _host_and_origin_ok(self) -> bool:
+        """Close DNS rebinding and cross-origin browser CSRF on loopback."""
+        origin = self.headers.get("Origin")
+        port = self._port()
+        if origin is not None:
+            if origin == "null":
+                return False
+            allowed_origins = {
+                f"http://127.0.0.1:{port}",
+                f"http://localhost:{port}",
+                f"http://[::1]:{port}",
+            }
+            if origin not in allowed_origins:
+                return False
+        if not self.tokens:
+            host = (self.headers.get("Host") or "").strip().lower()
+            if not host:
+                return False
+            if host.startswith("["):
+                name, _, rest = host.partition("]")
+                name, hport = name[1:], rest.lstrip(":")
+            else:
+                name, _, hport = host.partition(":")
+            if name not in _LOOPBACK_HOSTS or hport not in ("", str(port)):
+                return False
+        return True
 
     def _user(self) -> Optional[str]:
         if not self.tokens:
@@ -990,6 +1090,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -1000,11 +1101,27 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        if not self._host_and_origin_ok():
+            self._send(403, {"error": "forbidden host or origin"})
+            return
         user = self._user()
         if user is None:
             self._send(401, {"error": "unauthorized"})
             return
-        length = int(self.headers.get("Content-Length") or 0)
+        if not self.tokens:
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                self._send(415, {"error": "Content-Type must be application/json"})
+                return
+        raw_len = self.headers.get("Content-Length")
+        try:
+            length = int(raw_len) if raw_len is not None else 0
+        except (TypeError, ValueError):
+            self._send(400, {"error": "invalid Content-Length"})
+            return
+        if length < 0:
+            self._send(400, {"error": "invalid Content-Length"})
+            return
         if length > 1_000_000:
             self._send(413, {"error": "payload too large"})
             return
@@ -1013,12 +1130,17 @@ class _Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             self._send(400, {"error": "invalid json"})
             return
-        if isinstance(msg, list):
-            out = [r for r in (handle_message(m, user) for m in msg) if r is not None]
-            self._send(200, out)
-        else:
-            resp = handle_message(msg, user)
-            self._send(200, resp or {})
+        try:
+            if isinstance(msg, list):
+                out = [r for r in (handle_message(m, user) for m in msg) if r is not None]
+                self._send(200, out)
+            else:
+                resp = handle_message(msg, user)
+                self._send(200, resp or {})
+        finally:
+            # ThreadingHTTPServer creates one thread per request; close its
+            # thread-local DB handles so connections never leak until GC.
+            _close_thread_conns()
         return
 
 

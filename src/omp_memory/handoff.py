@@ -71,7 +71,9 @@ def read_entries(path: Path) -> list[dict]:
                 if not line:
                     continue
                 try:
-                    out.append(json.loads(line))
+                    obj = json.loads(line)
+                    if isinstance(obj, dict):
+                        out.append(obj)
                 except json.JSONDecodeError:
                     continue
     except OSError:
@@ -192,8 +194,10 @@ def extract(entries: list[dict]) -> dict:
                     tool_counts[name] = tool_counts.get(name, 0) + 1
                 body = _text_of(msg)
                 low = body.lower()
-                if any(k in low for k in ("error", "traceback", "failed", "exception",
-                                          "exit code 1", "not found", "malformed")):
+                if name.lower() not in {"read", "grep", "glob", "view", "search"} and any(
+                    k in low for k in ("error", "traceback", "failed", "exception",
+                                       "exit code 1", "not found", "malformed")
+                ):
                     failures.append(f"{name}: {_clip(body, 220)}")
                 if name == "bash":
                     commands.append((_clip(body, MAX_CMD_OUTPUT), "bash"))
@@ -238,21 +242,35 @@ def _memories(limit: int = 6) -> list[dict]:
     """Latest honcho records, used as the decision log section."""
     try:
         db, _engine = _memory_module()
-        path = os.environ.get("OMP_MEMORY_DB") or str(agent_dir() / "honcho" / "memory.db")
+        explicit = os.environ.get("OMP_MEMORY_DB")
+        honcho_home = os.environ.get("HONCHO_HOME")
+        if explicit:
+            path = explicit
+        elif honcho_home:
+            path = str(Path(honcho_home).expanduser() / "memory.db")
+        elif Path(db.DB_PATH).exists():
+            path = db.DB_PATH
+        else:
+            path = str(agent_dir() / "honcho" / "memory.db")
         if not Path(path).exists():
             return []
         conn = db.connect(path)
-        # init_db returns None (it migrates in place); assigning its result
-        # used to replace the connection with None and the whole section was
-        # silently dropped by the except below.
-        db.init_db(conn, path)
-        rows = conn.execute(
-            "SELECT type, content, confidence, verified FROM records "
-            "WHERE type IN ('DECISION','CORRECTION','RULE') "
-            "ORDER BY updated_at DESC LIMIT ?", (limit,)
-        ).fetchall()
-        conn.close()
-        return [dict(r) for r in rows]
+        try:
+            # init_db returns None (it migrates in place); assigning its result
+            # used to replace the connection with None and the whole section was
+            # silently dropped by the except below.
+            db.init_db(conn, path)
+            now_str = db.now_iso()
+            rows = conn.execute(
+                "SELECT type, content, confidence, verified FROM records "
+                "WHERE type IN ('DECISION','CORRECTION','RULE') "
+                "AND superseded_by = '' AND stale = 0 "
+                "AND (valid_until = '' OR valid_until > ?) "
+                "ORDER BY updated_at DESC LIMIT ?", (now_str, limit)
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
     except Exception as exc:
         # Returning [] silently hid a real failure (the fixture's DB was not
         # the one being read). Keep the brief working, but leave a trace that
@@ -321,12 +339,11 @@ def _trim_to_budget(lines: list[str], max_chars: int) -> tuple[str, bool]:
             return (head_text + "\n[handoff has no room for content at this "
                     "budget; increase --chars or skip injection]", False)
         text = "\n".join(head + [ln for _, body in kept for ln in body])
-        if len(text) <= max_chars:
-            dropped = len(sections) - len(kept)
-            if dropped:
-                text += (f"\n\n[{dropped} lower-priority section(s) omitted to fit "
-                         f"the context budget]")
-            return text, True
+        dropped = len(sections) - len(kept)
+        footer = (f"\n\n[{dropped} lower-priority section(s) omitted to fit "
+                  f"the context budget]") if dropped else ""
+        if len(text) + len(footer) <= max_chars:
+            return text + footer, True
         kept.pop()  # drop the least important remaining section
 
 
@@ -398,7 +415,8 @@ def build(max_chars: int = DEFAULT_CHARS, session_path=None) -> dict:
     if data["commands"]:
         w("## Recent command output")
         for out, _ in data["commands"]:
-            w(f"```\n{out}\n```")
+            safe_out = out.replace("```", "'''")
+            w(f"```\n{safe_out}\n```")
 
     text = "\n".join(lines)
     usable = True

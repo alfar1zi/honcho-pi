@@ -12,8 +12,10 @@ from __future__ import annotations
 import json
 import os
 import signal
+import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -41,7 +43,9 @@ def load_state() -> dict:
 
 def save_state(state: dict) -> None:
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(state), encoding="utf-8")
+    tmp = STATE_FILE.with_name(f"{STATE_FILE.name}.tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(state), encoding="utf-8")
+    os.replace(tmp, STATE_FILE)
 
 
 def idle_seconds(mtime: float, now: float) -> float:
@@ -75,7 +79,11 @@ def capture_once(db_mod, conn, now: float | None = None) -> dict:
         return {"action": "none", "reason": "no-session"}
     mtime = session.stat().st_mtime
     state = load_state()
-    captured = state.get("captured_mtime")
+    key = str(session)
+    per_session = state.get("sessions") if isinstance(state.get("sessions"), dict) else {}
+    captured = per_session.get(key)
+    if captured is None and state.get("last_session") in (None, key):
+        captured = state.get("captured_mtime")
     if not should_capture(mtime, now, captured):
         return {"action": "none", "reason": "not-idle-or-already-captured"}
 
@@ -83,7 +91,15 @@ def capture_once(db_mod, conn, now: float | None = None) -> dict:
 
     summary = capture.capture_session(db_mod, conn, session_path=session,
                                       apply=True, reflect=True)
-    save_state({**state, "captured_mtime": mtime, "captured_at": now})
+    updated_sessions = dict(per_session)
+    updated_sessions[key] = mtime
+    save_state({
+        **state,
+        "captured_mtime": mtime,
+        "last_session": key,
+        "captured_at": now,
+        "sessions": updated_sessions,
+    })
     return {
         "action": "captured",
         "session": str(session),
@@ -107,7 +123,9 @@ def _notify(summary: dict) -> None:
             f"{refl.get('written', 0)} patterns")
     env = dict(os.environ)
     if "DBUS_SESSION_BUS_ADDRESS" not in env and "DISPLAY" not in env:
-        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/user/{os.getuid()}/bus"
+        getuid = getattr(os, "getuid", None)
+        if getuid is not None:
+            env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/user/{getuid()}/bus"
     try:
         subprocess.run(
             ["notify-send", "-a", "honcho-pi", "Memory saved", body],
@@ -124,24 +142,26 @@ def main(argv=None) -> int:
     if argv and argv[0] in ("--once", "once"):
         conn = db.connect()
         try:
+            db.init_db(conn)
             print(json.dumps(capture_once(db, conn)))
         finally:
             conn.close()
         return 0
 
-    running = {"flag": True}
+    stop_event = threading.Event()
 
     def stop(_sig, _frm):
-        running["flag"] = False
+        stop_event.set()
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
     print(f"[watch] polling {sessions_dir()} every {POLL_SECONDS}s, idle {IDLE_SECONDS}s", flush=True)
     conn = db.connect()
+    db.init_db(conn)
     last_sleep = time.time()
     try:
-        while running["flag"]:
+        while not stop_event.is_set():
             try:
                 result = capture_once(db, conn)
                 if result["action"] != "none":
@@ -151,9 +171,18 @@ def main(argv=None) -> int:
                     report = db.sleep_pass(conn, apply=True)
                     last_sleep = time.time()
                     print(f"[watch] sleep {json.dumps(report)}", flush=True)
+            except sqlite3.DatabaseError as exc:
+                if str(exc).lower().startswith("malformed database schema"):
+                    try:
+                        conn.close()
+                    except sqlite3.Error:
+                        pass
+                    conn = db.connect()
+                    db.init_db(conn)
+                print(f"[watch] error: {exc}", file=sys.stderr, flush=True)
             except Exception as exc:  # noqa: BLE001 - watcher must survive
                 print(f"[watch] error: {exc}", file=sys.stderr, flush=True)
-            time.sleep(POLL_SECONDS)
+            stop_event.wait(POLL_SECONDS)
     finally:
         conn.close()
     return 0
