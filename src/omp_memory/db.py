@@ -369,9 +369,35 @@ def normalize_content(content: str) -> str:
     return _WS_RE.sub(" ", text).strip()
 
 
+# Common Cyrillic and Greek homoglyphs mapped to ASCII Latin for identity
+# comparison only (stored content keeps its original script). Closes
+# duplicate-row evasion where Cyrillic lookalikes bypass NFKC.
+_CONFUSABLES = str.maketrans({
+    "\u0430": "a", "\u0410": "a",  # Cyrillic a
+    "\u0435": "e", "\u0415": "e",  # Cyrillic e
+    "\u043e": "o", "\u041e": "o",  # Cyrillic o
+    "\u0440": "p", "\u0420": "p",  # Cyrillic p
+    "\u0441": "c", "\u0421": "c",  # Cyrillic c
+    "\u0443": "y", "\u0423": "y",  # Cyrillic y
+    "\u0445": "x", "\u0425": "x",  # Cyrillic x
+    "\u0456": "i", "\u0406": "i",  # Cyrillic i
+    "\u0458": "j", "\u0408": "j",  # Cyrillic j
+    "\u0455": "s", "\u0405": "s",  # Cyrillic s
+    "\u0501": "d", "\u04bb": "h", "\u0475": "v", "\u051d": "w",
+    "\u03b1": "a", "\u0391": "a",  # Greek alpha
+    "\u03b5": "e", "\u0395": "e",  # Greek epsilon
+    "\u03bf": "o", "\u039f": "o",  # Greek omicron
+    "\u03c1": "p", "\u03a1": "p",  # Greek rho
+    "\u03b9": "i", "\u0399": "i",  # Greek iota
+    "\u03ba": "k", "\u039a": "k",  # Greek kappa
+    "\u03c7": "x", "\u03a7": "x",  # Greek chi
+    "\u03bd": "v", "\u03c4": "t",
+})
+
+
 def identity_text(content: str) -> str:
     """Comparison form only; the stored text keeps its original casing."""
-    return normalize_content(content).casefold()
+    return normalize_content(content).casefold().translate(_CONFUSABLES)
 
 
 def normalize_cue(cue: str) -> str:
@@ -703,7 +729,9 @@ _RECORD_COLUMNS = (
     "id", "type", "content", "evidence", "verified", "confidence", "source",
     "tags", "created_at", "updated_at", "session_id", "project_id", "parent_id",
     "project_ids", "last_decay_at", "about_peer", "event_id",
-    "decay_exempt_until", "superseded_by",
+    "decay_exempt_until", "superseded_by", "importance", "cue", "decay_tau",
+    "valid_from", "valid_until", "anchor_path", "anchor_sha", "stale",
+    "consolidated_at", "trust", "attested_at",
 )
 _RECORDS_DDL = """CREATE TABLE IF NOT EXISTS records (
         id          TEXT PRIMARY KEY,
@@ -1122,6 +1150,7 @@ def _migrate(conn: sqlite3.Connection):
         cols = [r[1] for r in conn.execute("PRAGMA table_info(records)").fetchall()]
         if "last_decay_at" not in cols:
             conn.execute("ALTER TABLE records ADD COLUMN last_decay_at TEXT NOT NULL DEFAULT ''")
+        conn.execute("DELETE FROM schema_version")
         conn.execute("INSERT INTO schema_version(version) VALUES (5)")
         conn.commit()
 
@@ -1146,6 +1175,8 @@ def _migrate(conn: sqlite3.Connection):
         )
         _create_fts_triggers(conn)
         conn.execute("DELETE FROM schema_version")
+        conn.execute("INSERT INTO schema_version(version) VALUES (6)")
+        conn.commit()
     if version < 7:
         # v7: typo tolerance. The vocabulary table mirrors the FTS index so a
         # query word the index has never seen can be repaired to its nearest
@@ -1184,10 +1215,13 @@ def _migrate(conn: sqlite3.Connection):
             "INSERT INTO reinforcement (id, record_id, signal, delta, source, ts)"
             " SELECT id, record_id, signal, delta, source, ts FROM reinforcement_old")
         conn.execute("DROP TABLE reinforcement_old")
-        conn.execute("PRAGMA foreign_keys=on")
         conn.execute("COMMIT")
+        # foreign_keys changes are ignored inside a transaction in SQLite;
+        # re-enable after COMMIT so FK enforcement stays active on this conn.
+        conn.execute("PRAGMA foreign_keys=on")
         conn.execute("DELETE FROM schema_version")
         conn.execute("INSERT INTO schema_version(version) VALUES (8)")
+        conn.commit()
 
     if version < 9:
         # v9: peer-scoped memory. `about_peer` marks whose facts a row is
@@ -1254,19 +1288,6 @@ def _migrate(conn: sqlite3.Connection):
         conn.execute("UPDATE records SET cue='' WHERE cue IS NULL")
         conn.execute("DELETE FROM schema_version")
         conn.execute("INSERT INTO schema_version(version) VALUES (12)")
-        conn.commit()
-
-    if version < 13:
-        # v13: WORKFLOW record type (AMW 2409.07429, ExpeL 2308.10144).
-        # Step-by-step procedures the operator confirmed working, distinct
-        # from a DECISION (why) and a FACT (what): the workflow is the how.
-        # Databases that already reached v12 skip the v10 block, so the
-        # CHECK rebuild (SQLite cannot ALTER a CHECK) runs here too: the
-        # guard checks the live CHECK, not the schema version.
-        if _rebuild_records_check(conn):
-            _reconcile_fts(conn)
-        conn.execute("DELETE FROM schema_version")
-        conn.execute("INSERT INTO schema_version(version) VALUES (13)")
         conn.commit()
 
     if version < 13:
@@ -1538,6 +1559,17 @@ def upsert_record(conn: sqlite3.Connection, rtype: str, content: str, evidence: 
         """, (record_id, rtype, content, evidence or "", 1 if verified else 0, confidence,
               source or "", tags or "", stamp, stamp, session_key, project_key,
               parent_id or "", event_id or ""))
+
+    if verified:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(records)").fetchall()}
+        if "trust" in cols and "attested_at" in cols:
+            conn.execute(
+                "UPDATE records SET trust=?, attested_at=? WHERE id=?",
+                (TRUST_ATTESTED, stamp, record_id))
+        elif "trust" in cols:
+            conn.execute(
+                "UPDATE records SET trust=? WHERE id=?",
+                (TRUST_ATTESTED, record_id))
 
     conn.commit()
     return record_id
@@ -1933,8 +1965,11 @@ def assign_credit(conn, outcome_id: int, session_id: str, kind: str) -> int:
                 (rid, "success" if kind in _PASS_KINDS else "failure", delta,
                  f"credit:{outcome_id}", now_iso()))
             conn.execute(
-                "UPDATE records SET confidence=min(1.0, max(0.0, confidence+?))"
-                " WHERE id=?", (delta, rid))
+                "UPDATE records SET confidence=CASE"
+                " WHEN trust=? THEN min(?, max(0.0, confidence+?))"
+                " ELSE min(1.0, max(0.0, confidence+?)) END"
+                " WHERE id=?",
+                (TRUST_CLAIMED, CLAIMED_CONFIDENCE_CAP, delta, delta, rid))
             conn.execute(
                 "INSERT INTO credit_assignments (outcome_id, record_id) VALUES (?,?)",
                 (outcome_id, rid))
@@ -1943,6 +1978,28 @@ def assign_credit(conn, outcome_id: int, session_id: str, kind: str) -> int:
             continue
     conn.commit()
     return applied
+
+
+_MAX_HASH_FILE_BYTES = 16 * 1024 * 1024
+
+
+def _hash_file_bounded(path: Path, max_bytes: int = _MAX_HASH_FILE_BYTES) -> str:
+    """Stream-hash a regular file up to max_bytes; raises ValueError if larger."""
+    st = path.stat()
+    if st.st_size > max_bytes:
+        raise ValueError(f"file exceeds {max_bytes} byte hash cap")
+    h = hashlib.sha256()
+    seen = 0
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            seen += len(chunk)
+            if seen > max_bytes:
+                raise ValueError(f"file exceeds {max_bytes} byte hash cap")
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _check_evidence_payload(conn, spec: dict, repo_root: Path) -> list:
@@ -1962,9 +2019,15 @@ def _check_evidence_payload(conn, spec: dict, repo_root: Path) -> list:
         elif not target.is_file():
             out.append(("file", str(rel), "gone", "file no longer exists"))
         else:
-            actual = hashlib.sha256(target.read_bytes()).hexdigest()
+            try:
+                actual = _hash_file_bounded(target)
+            except (OSError, ValueError) as exc:
+                out.append(("file", str(rel), "invalid", str(exc)))
+                actual = None
             expected = str(spec.get("sha256") or "").lower()
-            if expected and actual != expected:
+            if actual is None:
+                pass
+            elif expected and actual != expected:
                 out.append(("file", str(rel), "stale", "content hash changed"))
             else:
                 out.append(("file", str(rel), "valid", ""))
@@ -2015,8 +2078,8 @@ def verify_evidence(conn, repo_root=None, record_id=None, project_id=None,
         clauses.append("id=?")
         params.append(record_id)
     if project_id:
-        clauses.append("(project_id=? OR project_ids LIKE ?)")
-        params.extend([project_id, f"%{project_id}%"])
+        clauses.append("((',' || project_id || ',') LIKE ? OR (',' || project_ids || ',') LIKE ?)")
+        params.extend([f"%,{project_id},%", f"%,{project_id},%"])
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
     summary = {"checked": 0, "valid": 0, "stale": 0, "gone": 0,
@@ -2040,11 +2103,12 @@ def verify_evidence(conn, repo_root=None, record_id=None, project_id=None,
         worst = "valid"
         for kind, target, status, detail in checks:
             summary[status] = summary.get(status, 0) + 1
-            conn.execute(
-                "INSERT OR REPLACE INTO evidence_checks"
-                " (record_id, kind, target, status, detail, checked_at)"
-                " VALUES (?,?,?,?,?,?)",
-                (row["id"], kind, target, status, detail, now_iso()))
+            if apply:
+                conn.execute(
+                    "INSERT OR REPLACE INTO evidence_checks"
+                    " (record_id, kind, target, status, detail, checked_at)"
+                    " VALUES (?,?,?,?,?,?)",
+                    (row["id"], kind, target, status, detail, now_iso()))
             if status in ("gone", "stale", "invalid"):
                 worst = "gone" if status == "gone" else (
                     "stale" if worst == "valid" else worst)
@@ -2055,7 +2119,8 @@ def verify_evidence(conn, repo_root=None, record_id=None, project_id=None,
                 " updated_at=? WHERE id=?",
                 (TRUST_CLAIMED, EVIDENCE_STALE_PENALTY, worst, now_iso(), row["id"]))
             summary["demoted"] += 1
-    conn.commit()
+    if apply:
+        conn.commit()
     return summary
 
 
@@ -2139,7 +2204,7 @@ def consolidate(conn, now=None) -> list:
     cutoff = (now - timedelta(days=RETRIEVAL_WINDOW_DAYS)).isoformat()
     rows = conn.execute(
         """
-        SELECT r.id, r.confidence, r.consolidated_at,
+        SELECT r.id, r.confidence, r.consolidated_at, r.trust,
                (SELECT count(*) FROM reinforcement x
                  WHERE x.record_id = r.id AND x.signal = 'retrieval'
                    AND x.ts >= ? AND x.ts > r.consolidated_at) AS retrievals,
@@ -2158,7 +2223,11 @@ def consolidate(conn, now=None) -> list:
             continue
         if row["successes"] or row["failures"]:
             continue
-        conf = min(1.0, float(row["confidence"] or 0.0) + CONSOLIDATE_GAIN)
+        ceiling = CLAIMED_CONFIDENCE_CAP if row["trust"] == TRUST_CLAIMED else 1.0
+        cur_conf = float(row["confidence"] or 0.0)
+        conf = cur_conf if cur_conf >= ceiling else min(ceiling, cur_conf + CONSOLIDATE_GAIN)
+        if conf <= cur_conf:
+            continue
         conn.execute("UPDATE records SET confidence=?, consolidated_at=? WHERE id=?",
                      (conf, now.isoformat(), row["id"]))
         consolidated.append({"id": row["id"], "from": row["confidence"],
@@ -2190,8 +2259,8 @@ def sleep_pass(conn, now=None, budget: int = SLEEP_EVICT_BUDGET,
     decision, not a side effect.
     """
     now = now or datetime.now(timezone.utc)
-    decayed = apply_decay(conn, now=now)
-    consolidated = consolidate(conn, now=now)
+    decayed = apply_decay(conn, now=now) if apply else {}
+    consolidated = consolidate(conn, now=now) if apply else []
     report = {"decayed": decayed, "consolidated": consolidated,
               "merged": [], "evicted": [], "kept": [], "apply": bool(apply)}
 
@@ -2205,7 +2274,7 @@ def sleep_pass(conn, now=None, budget: int = SLEEP_EVICT_BUDGET,
         if row["id"] not in already_merged | keepers and \
                 not _record_gone(conn, row["id"]):
             for other in rows[i + 1:]:
-                if _record_gone(conn, other["id"]):
+                if other["id"] in already_merged or _record_gone(conn, other["id"]):
                     continue
                 # Prune guards. Jaccard strips punctuation and ignores
                 # numbers, so two different facts can score 0.83+: measured on
@@ -2330,51 +2399,77 @@ def remember(conn: sqlite3.Connection, rtype: str, content: str, evidence: str =
     # processes merging different provenance into one row lose the loser's
     # source when both read the same base.
     conn.execute("BEGIN IMMEDIATE")
-    existing = get_record(conn, record_id)
+    try:
+        existing = get_record(conn, record_id)
 
-    if existing:
-        conn.execute(
-            "UPDATE records SET content=?, evidence=?, verified=?, confidence=?,"
-            " tags=?, session_id=?, parent_id=?, source=?, project_id=?,"
-            " project_ids=?, updated_at=?, about_peer=?, event_id=?, trust=?"
-            " WHERE id=?",
-            (_richer_spelling(existing["content"], norm),
-             evidence or existing["evidence"],
-             max(1 if verified else 0, existing["verified"]),
-             max(confidence, existing["confidence"]),
-             tags or existing["tags"],
-             session_id or existing["session_id"],
-             parent_id or existing["parent_id"],
-             _merge_provenance(existing["source"], source),
-             _merge_provenance(existing["project_id"], project_id),
-             _merge_provenance(existing["project_ids"], project_id),
-             now_iso(),
-             about_peer or existing["about_peer"],
-             event_id or existing["event_id"],
-             TRUST_ATTESTED
-             if TRUST_ATTESTED in (existing.get("trust"), trust)
-             else TRUST_CLAIMED,
-             record_id)
-        )
-        applied = "updated"
-    else:
-        prior = _schema_prior(confidence, decision["similar"])
-        _insert_identity(conn, record_id, rtype, norm, evidence, verified, prior,
-                         source, tags, session_id, project_id, parent_id,
-                         about_peer, event_id, trust=trust,
-                         importance=min(1.0, max(0.0, float(importance))),
-                         cue=normalize_cue(cue))
-        applied = "inserted"
+        if existing:
+            # A claimed write must never overwrite an operator-attested row's
+            # content, evidence, tags, or parent link; it may only add
+            # provenance so corroboration is recorded without tampering.
+            protect_attested = (
+                existing.get("trust") == TRUST_ATTESTED
+                and trust == TRUST_CLAIMED
+            )
+            if protect_attested:
+                conn.execute(
+                    "UPDATE records SET source=?, project_ids=?, updated_at=?"
+                    " WHERE id=?",
+                    (_merge_provenance(existing["source"], source),
+                     _merge_provenance(existing.get("project_ids") or existing["project_id"],
+                                       project_id),
+                     now_iso(), record_id))
+            else:
+                conn.execute(
+                    "UPDATE records SET content=?, evidence=?, verified=?, confidence=?,"
+                    " tags=?, session_id=?, parent_id=?, source=?, project_id=?,"
+                    " project_ids=?, updated_at=?, about_peer=?, event_id=?, trust=?"
+                    " WHERE id=?",
+                    (_richer_spelling(existing["content"], norm),
+                     evidence or existing["evidence"],
+                     max(1 if verified else 0, existing["verified"]),
+                     max(confidence, existing["confidence"]),
+                     tags or existing["tags"],
+                     session_id or existing["session_id"],
+                     parent_id or existing["parent_id"],
+                     _merge_provenance(existing["source"], source),
+                     _merge_provenance(existing["project_id"], project_id),
+                     _merge_provenance(existing.get("project_ids") or existing["project_id"],
+                                       project_id),
+                     now_iso(),
+                     about_peer or existing["about_peer"],
+                     event_id or existing["event_id"],
+                     TRUST_ATTESTED
+                     if TRUST_ATTESTED in (existing.get("trust"), trust)
+                     else TRUST_CLAIMED,
+                     record_id)
+                )
+            applied = "updated"
+        else:
+            prior = _schema_prior(confidence, decision["similar"])
+            if trust == TRUST_CLAIMED:
+                prior = min(prior, CLAIMED_CONFIDENCE_CAP)
+            _insert_identity(conn, record_id, rtype, norm, evidence, verified, prior,
+                             source, tags, session_id, project_id, parent_id,
+                             about_peer, event_id, trust=trust,
+                             importance=min(1.0, max(0.0, float(importance))),
+                             cue=normalize_cue(cue))
+            applied = "inserted"
 
-    if valid_from or valid_until:
-        conn.execute("UPDATE records SET valid_from=?, valid_until=? WHERE id=?",
-                     (valid_from, valid_until, record_id))
-    # One transaction: the record, its validity window and the predecessors it
-    # supersedes. Committing between them left a record inserted with no
-    # supersede history if the process died in between.
-    rif_applied = _rif_supersede(conn, record_id, rtype, norm,
-                                 decision["similar"])
-    conn.commit()
+        if (valid_from or valid_until) and not (
+            existing and existing.get("trust") == TRUST_ATTESTED
+            and trust == TRUST_CLAIMED
+        ):
+            conn.execute("UPDATE records SET valid_from=?, valid_until=? WHERE id=?",
+                         (valid_from, valid_until, record_id))
+        # One transaction: the record, its validity window and the predecessors it
+        # supersedes. Committing between them left a record inserted with no
+        # supersede history if the process died in between.
+        rif_applied = _rif_supersede(conn, record_id, rtype, norm,
+                                     decision["similar"])
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
     advisory = decision["advisory"]
     plan_note = _future_tense_note(content, valid_from)
     if plan_note:
@@ -2695,7 +2790,7 @@ def _search_relaxed(conn: sqlite3.Connection, query: str,
     of the pool; the cue bonus in recall() does the ranking.
     """
     rows = _search_after_repairs(conn, query, allow_repair=allow_repair,
-                                 **kwargs)
+                                 rank=rank, **kwargs)
     if not rows:
         # Concept translation beats word soup: a record covering BOTH
         # concepts under different spellings is a better answer than one
@@ -2751,7 +2846,7 @@ def _cue_pool(conn: sqlite3.Connection, query: str, limit: int = 20, rtype: str 
                r.source, r.tags, r.created_at, r.updated_at, r.session_id,
                r.project_id, r.parent_id, r.about_peer, r.superseded_by,
                r.importance, r.cue, r.decay_tau, r.stale, r.valid_from,
-               r.valid_until, 0.0 AS rank
+               r.valid_until, r.trust, r.attested_at, 0.0 AS rank
         FROM records r
         WHERE r.type = 'INTENT'
     """
@@ -2760,8 +2855,8 @@ def _cue_pool(conn: sqlite3.Connection, query: str, limit: int = 20, rtype: str 
         sql += " AND r.type = ?"
         params.append(rtype)
     if project_id:
-        sql += " AND r.project_id = ?"
-        params.append(project_id)
+        sql += " AND ((',' || r.project_id || ',') LIKE ? OR (',' || r.project_ids || ',') LIKE ?)"
+        params.extend([f"%,{project_id},%", f"%,{project_id},%"])
     if session_id:
         sql += " AND r.session_id = ?"
         params.append(session_id)
@@ -2816,7 +2911,7 @@ def _search_exact(conn: sqlite3.Connection, query: str, limit: int = 20, rtype: 
         SELECT r.id, r.type, r.content, r.evidence, r.verified, r.confidence, r.source, r.tags,
                r.created_at, r.updated_at, r.session_id, r.project_id, r.parent_id,
                r.about_peer, r.superseded_by, r.importance, r.cue, r.decay_tau,
-               r.stale, r.valid_from, r.valid_until""" + rank_expr + """
+               r.stale, r.valid_from, r.valid_until, r.trust, r.attested_at""" + rank_expr + """
         FROM records_fts
         JOIN records r ON r.id = records_fts.id
         WHERE records_fts MATCH ?
@@ -2826,8 +2921,8 @@ def _search_exact(conn: sqlite3.Connection, query: str, limit: int = 20, rtype: 
         sql += " AND r.type = ?"
         params.append(rtype)
     if project_id:
-        sql += " AND r.project_id = ?"
-        params.append(project_id)
+        sql += " AND ((',' || r.project_id || ',') LIKE ? OR (',' || r.project_ids || ',') LIKE ?)"
+        params.extend([f"%,{project_id},%", f"%,{project_id},%"])
     if session_id:
         sql += " AND r.session_id = ?"
         params.append(session_id)
@@ -3001,11 +3096,12 @@ def _ppr_expand(conn: sqlite3.Connection, seeds: list, all_rows: list,
         for j in list(adj[i]):
             adj[i][j] *= 0.5
     for i, r in enumerate(all_rows):
-        other = r.get("parent_id")
-        if other and other in idx:
-            j = idx[other]
-            adj[i][j] = adj[i].get(j, 0.0) + 1.0
-            adj[j][i] = adj[j].get(i, 0.0) + 1.0
+        for other in (r.get("parent_id") or "").split(","):
+            other = other.strip()
+            if other and other in idx:
+                j = idx[other]
+                adj[i][j] = adj[i].get(j, 0.0) + 1.0
+                adj[j][i] = adj[j].get(i, 0.0) + 1.0
     for i in range(n):
         total = sum(adj[i].values())
         if total > 0:
@@ -3059,14 +3155,20 @@ def _ppr_bonus(conn: sqlite3.Connection, seeds: list, all_rows: list) -> dict:
     for s in seeds:
         seed_terms |= set(_tokens(s.get("content") or ""))
     n = max(1, len(all_rows))
+    seed_ids = {s["id"] for s in seeds}
     out = {}
     for r in all_rows:
         terms = set(_tokens(r.get("content") or "")) & seed_terms
-        if not terms:
+        parents = {p.strip() for p in (r.get("parent_id") or "").split(",") if p.strip()}
+        parent_linked = bool(parents & seed_ids)
+        if not terms and not parent_linked:
             continue
         # Rarest shared term decides the link strength: 1 member = 1.0,
-        # a 40-member hub term = 0.025.
-        strength = max(1.0 / len(postings[t]) for t in terms if t in postings)
+        # a 40-member hub term = 0.025. Direct parent links carry full strength.
+        if parent_linked:
+            strength = 1.0
+        else:
+            strength = max(1.0 / len(postings[t]) for t in terms if t in postings)
         out[r["id"]] = PPR_WEIGHT * (ppr.get(r["id"], 0.0) / ppr_max) * min(1.0, strength * 4)
     return out
 
@@ -3230,15 +3332,13 @@ def recall(conn: sqlite3.Connection, query: str, limit: int = 8, full: bool = Fa
         )
 
     scored.sort(key=_sort_key)
-    top = _mmr_select(scored, limit) if MMR_ENABLED else scored[:limit]
+    eligible = scored
     if exclude:
-        # Cross-prompt diversity: a record already shown for the previous
-        # prompt is usually the same generic lesson winning again (measured:
-        # 30 prompts surfaced 44 distinct records, one of them 10 times). The
-        # caller passes what it already injected; those drop out so the next
-        # prompt reaches different memory instead of repeating the same three.
+        # Cross-prompt diversity: filter excluded ids BEFORE MMR/limit so the
+        # caller still receives `limit` fresh hits instead of a shrunken slice.
         skip = set(exclude)
-        top = [item for item in top if item[0]["id"] not in skip] or top
+        eligible = [item for item in scored if item[0]["id"] not in skip] or scored
+    top = _mmr_select(eligible, limit) if MMR_ENABLED else eligible[:limit]
     # Abstention asks whether anything matched the query, not whether the
     # first-ordered item scored well: reordering for diversity, or a weight
     # change, must not turn a good pool into a refusal.
@@ -3276,6 +3376,8 @@ def recall(conn: sqlite3.Connection, query: str, limit: int = 8, full: bool = Fa
                 "stale": bool(c.get("stale")),
                 "valid_from": c.get("valid_from", ""),
                 "valid_until": c.get("valid_until", ""),
+                "trust": c.get("trust", TRUST_CLAIMED),
+                "attested_at": c.get("attested_at", ""),
             }
             if c.get("synonym_match"):
                 item["synonym_match"] = True
@@ -3448,10 +3550,9 @@ def check_anchors(conn: sqlite3.Connection, apply: bool = False) -> dict:
     for r in rows:
         checked += 1
         try:
-            with open(r["anchor_path"], "rb") as f:
-                current = hashlib.sha256(f.read()).hexdigest()
-        except OSError:
-            current = None  # missing file: the anchor itself is gone
+            current = _hash_file_bounded(Path(r["anchor_path"]))
+        except (OSError, ValueError):
+            current = None  # missing or oversize file: the anchor is gone/unreadable
         changed = current != r["anchor_sha"]
         if changed and not r["stale"]:
             flagged.append(r["id"])
@@ -3545,7 +3646,7 @@ def _snippet(content: str, query: str, width: int = SNIPPET_CHARS) -> str:
     norm = normalize_content(content)
     if len(norm) <= width:
         return norm
-    terms = [w for w in normalize_content(query).split() if len(w) >= 4]
+    terms = [w.lower() for w in normalize_content(query).split() if len(w) >= 4]
     low = norm.lower()
     pos = -1
     for term in terms:
@@ -3585,14 +3686,19 @@ def digest(conn: sqlite3.Connection, budget: int = 2000,
     costs ~budget chars instead of the whole store.
     """
     now = now or datetime.now(timezone.utc)
+    now_str = now.isoformat()
     rows = [dict(r) for r in conn.execute(
         "SELECT * FROM records WHERE type IN ('RULE','DECISION','FACT','CORRECTION')"
-        " AND (verified=1 OR confidence>=0.7) AND superseded_by=''"
+        " AND (verified=1 OR confidence>=0.7) AND superseded_by='' AND stale=0"
+        " AND (valid_from='' OR valid_from<=?)"
         " AND (valid_until='' OR valid_until>?)",
-        (now.isoformat(),))]
+        (now_str, now_str))]
     if project_id:
-        rows = [r for r in rows
-                if project_id in (r.get("project_ids") or r.get("project_id") or "")]
+        def _has_proj(rec):
+            projs = [p for p in (rec.get("project_ids") or "").split(",") if p]
+            p_main = [p for p in (rec.get("project_id") or "").split(",") if p]
+            return project_id in p_main or project_id in projs
+        rows = [r for r in rows if _has_proj(r)]
     # The always-on block is injected without a human reading it. Instruction-
     # shaped content there is a command channel, whoever wrote it, so it is
     # excluded and named instead of obeyed.
@@ -3603,11 +3709,14 @@ def digest(conn: sqlite3.Connection, budget: int = 2000,
         rows = [r for r in rows if r["id"] not in quarantined]
     # Verified rules first, then by heat: the block should carry what the
     # agent must not violate before what merely worked once.
+    sig_map = _record_signals_bulk(conn, [r["id"] for r in rows])
+
     def sort_key(r):
-        signals = _record_signals(conn, r["id"])
+        signals = sig_map.get(r["id"], [])
         h = heat_parts(r, signals, now=now)["heat"]
-        tier = 0 if r["type"] == "RULE" and r["verified"] else \
-            1 if r["verified"] else 2
+        attested = effective_trust(r, now=now) == TRUST_ATTESTED
+        tier = 0 if r["type"] == "RULE" and r["verified"] and attested else \
+            1 if r["verified"] and attested else 2
         return (tier, -h, r["id"])
     rows.sort(key=sort_key)
     lines = []
@@ -3640,8 +3749,8 @@ def list_records(conn: sqlite3.Connection, rtype: str = None, project_id: str = 
         conds.append("type=?")
         params.append(rtype)
     if project_id:
-        conds.append("project_id=?")
-        params.append(project_id)
+        conds.append("((',' || project_id || ',') LIKE ? OR (',' || project_ids || ',') LIKE ?)")
+        params.extend([f"%,{project_id},%", f"%,{project_id},%"])
     if conds:
         sql += " WHERE " + " AND ".join(conds)
     sql += " ORDER BY confidence DESC, updated_at DESC LIMIT ? OFFSET ?"
@@ -3817,6 +3926,25 @@ def promote_hot(conn: sqlite3.Connection, record_id: str = None, now=None):
     return promoted
 
 
+def forget_record(conn: sqlite3.Connection, record_id: str,
+                  reason: str = "forgotten") -> dict | None:
+    """Delete one record safely, recording it in forgotten_graveyard first."""
+    rec = get_record(conn, record_id)
+    if not rec:
+        return None
+    conn.execute(
+        "INSERT OR REPLACE INTO forgotten_graveyard (id, type, content, reason, ts)"
+        " SELECT id, type, content, ?, ? FROM records WHERE id=?",
+        (reason, now_iso(), record_id),
+    )
+    conn.execute("DELETE FROM reinforcement WHERE record_id=?", (record_id,))
+    conn.execute("DELETE FROM records WHERE id=?", (record_id,))
+    conn.commit()
+    purge_fts_free_pages(conn)
+    conn.commit()
+    return rec
+
+
 def purge_fts_free_pages(conn: sqlite3.Connection) -> None:
     """Rebuild the FTS index so deleted content leaves no readable bytes.
 
@@ -3970,7 +4098,7 @@ def _spacing_factor(conn: sqlite3.Connection, record_id: str) -> float:
 def reinforce(conn: sqlite3.Connection, record_id: str, signal: str,
               delta: float = None, source: str = "",
               content: str = None, evidence: str = None,
-              verified: int = 0) -> float:
+              verified: int = 0, caller_trust: str = "") -> float:
     """Apply a reinforcement signal, then reconsider promotion on success.
 
     An explicit delta overrides the canonical one. Promotion runs only for a
@@ -4020,16 +4148,23 @@ def reinforce(conn: sqlite3.Connection, record_id: str, signal: str,
         row_content = conn.execute(
             "SELECT content FROM records WHERE id=?", (record_id,)
         ).fetchone()[0]
-        if content.strip() != row_content.strip():
+        norm_new = normalize_content(content)
+        if norm_new != normalize_content(row_content):
             prev = conn.execute(
-                "SELECT evidence, verified FROM records WHERE id=?",
+                "SELECT evidence, verified, trust FROM records WHERE id=?",
                 (record_id,)).fetchone()
+            demote_trust = (caller_trust == TRUST_CLAIMED)
+            new_verified = 0 if demote_trust else max(1 if verified else 0, prev[1] or 0)
+            new_trust = TRUST_CLAIMED if demote_trust else (prev[2] or TRUST_CLAIMED)
             conn.execute(
                 "UPDATE records SET content=?, evidence=?, verified=?,"
+                " trust=?, attested_at=CASE WHEN ?=? THEN '' ELSE attested_at END,"
                 " updated_at=?, superseded_by='' WHERE id=?",
-                (content.strip(),
+                (norm_new,
                  evidence or prev[0] or "",
-                 max(1 if verified else 0, prev[1] or 0),
+                 new_verified,
+                 new_trust,
+                 new_trust, TRUST_CLAIMED,
                  now_iso(), record_id))
             rewrite_applied = True
 
@@ -4051,11 +4186,18 @@ def reinforce(conn: sqlite3.Connection, record_id: str, signal: str,
     # Atomic clamp in SQL: concurrent reinforces each read the same base, so a
     # Python-side read-modify-write loses every signal but the last.
     if actual_delta >= 0:
-        conn.execute(
-            "UPDATE records SET confidence=CASE WHEN confidence > ? THEN confidence"
-            " ELSE min(?, max(0.0, confidence+?)) END,"
-            " updated_at=?, decay_exempt_until=? WHERE id=?",
-            (conf_ceiling, conf_ceiling, actual_delta, now_iso(), grace_iso, record_id))
+        if grace_iso:
+            conn.execute(
+                "UPDATE records SET confidence=CASE WHEN confidence > ? THEN confidence"
+                " ELSE min(?, max(0.0, confidence+?)) END,"
+                " updated_at=?, decay_exempt_until=? WHERE id=?",
+                (conf_ceiling, conf_ceiling, actual_delta, now_iso(), grace_iso, record_id))
+        else:
+            conn.execute(
+                "UPDATE records SET confidence=CASE WHEN confidence > ? THEN confidence"
+                " ELSE min(?, max(0.0, confidence+?)) END,"
+                " updated_at=? WHERE id=?",
+                (conf_ceiling, conf_ceiling, actual_delta, now_iso(), record_id))
     else:
         conn.execute(
             "UPDATE records SET confidence=min(1.0, max(0.0, confidence+?)) WHERE id=?",
@@ -4190,17 +4332,17 @@ def restore_from_checkpoint(conn: sqlite3.Connection, checkpoint_id: str) -> dic
     row = dict(row)
 
     records = json.loads(row["payload"]) if row["payload"] else []
+    table_cols = [r[1] for r in conn.execute("PRAGMA table_info(records)").fetchall()]
     restored = 0
     for rec in records:
-        conn.execute("""
-            INSERT OR REPLACE INTO records
-                (id,type,content,evidence,verified,confidence,source,tags,
-                 created_at,updated_at,session_id,project_id,parent_id)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
-        """, (rec["id"], rec["type"], rec["content"], rec.get("evidence", ""),
-              rec.get("verified", 0), rec.get("confidence", 0.5), rec.get("source", ""),
-              rec.get("tags", ""), rec.get("created_at", now_iso()), rec.get("updated_at", now_iso()),
-              rec.get("session_id", ""), rec.get("project_id", ""), rec.get("parent_id", "")))
+        cols = [c for c in table_cols if c in rec]
+        if not cols:
+            continue
+        marks = ",".join("?" for _ in cols)
+        vals = [rec[c] for c in cols]
+        conn.execute(
+            f"INSERT OR REPLACE INTO records ({','.join(cols)}) VALUES ({marks})",
+            vals)
         restored += 1
 
     conn.execute("UPDATE pre_compress_checkpoints SET restored_from=? WHERE id=?",
@@ -4272,7 +4414,8 @@ def decay_report(conn: sqlite3.Connection) -> dict:
       low_confidence    unverified records at or near the decay floor
       unbacked_up_days  age of the newest snapshot, in days
     """
-    total = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0] or 1
+    raw_total = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0] or 0
+    denom = raw_total or 1
     never = conn.execute(
         "SELECT COUNT(*) FROM records r WHERE NOT EXISTS"
         " (SELECT 1 FROM reinforcement x WHERE x.record_id = r.id)").fetchone()[0]
@@ -4288,12 +4431,12 @@ def decay_report(conn: sqlite3.Connection) -> dict:
         (DECAY_FLOOR + FORGET_FLOOR_SLACK,)).fetchone()[0]
     return {
         "never_retrieved": never,
-        "never_retrieved_pct": round(100.0 * never / total, 1),
+        "never_retrieved_pct": round(100.0 * never / denom, 1) if raw_total else 0.0,
         "duplicate_groups": dupes,
         "stale_anchors": stale,
         "superseded": superseded,
         "low_confidence": low,
-        "total_records": total,
+        "total_records": raw_total,
     }
 
 
@@ -4516,6 +4659,15 @@ def sync_mirror(out_dir, message: str = None, init: bool = False) -> dict:
 
     if files_to_stage:
         _git_run(["git", "add", "--"] + files_to_stage, cwd=out_path)
+    # Stage deletions of previously committed mirror files that export_markdown
+    # removed from disk, without ever touching unrelated untracked files.
+    ls_proc = _git_run(["git", "ls-files"], cwd=out_path)
+    tracked = [line for line in ls_proc.stdout.splitlines() if line]
+    removed_tracked = [f for f in tracked if f not in set(files_to_stage)
+                       and not (out_path / f).exists()]
+    if removed_tracked:
+        _git_run(["git", "rm", "--cached", "--ignore-unmatch", "--"] + removed_tracked,
+                 cwd=out_path)
 
     diff_proc = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=out_path)
     if diff_proc.returncode == 0:
@@ -4546,7 +4698,9 @@ def export_skill(conn: sqlite3.Connection, record_id: str, out_dir) -> dict:
     skill_dir.mkdir(parents=True, exist_ok=True)
     first = next((l for l in r["content"].splitlines() if l.strip()), "")
     desc = first[:100]
-    body = ["---", f"name: {slug or record_id}", f"description: {desc}", "---", "",
+    name_val = slug or record_id
+    body = ["---", f"name: {json.dumps(name_val, ensure_ascii=False)}",
+            f"description: {json.dumps(desc, ensure_ascii=False)}", "---", "",
             f"# {first[:80]}", "", r["content"], ""]
     if r["evidence"]:
         body += ["## Evidence", "", r["evidence"], ""]
@@ -4571,6 +4725,9 @@ def export_skill(conn: sqlite3.Connection, record_id: str, out_dir) -> dict:
             "references": refs, "record_id": record_id}
 
 
+MAX_PACK_BYTES = 50 * 1024 * 1024
+
+
 def export_pack(conn: sqlite3.Connection, out_file) -> dict:
     """Git Sync one-file (engram pattern): a compressed, deterministic JSON
     pack of all records, committable to a team repo and importable on
@@ -4580,9 +4737,10 @@ def export_pack(conn: sqlite3.Connection, out_file) -> dict:
     import zlib
     rows = [dict(r) for r in conn.execute(
         "SELECT id, type, content, evidence, verified, confidence, source, tags,"
-        " created_at, updated_at, project_id, project_ids, parent_id, event_id,"
-        " importance, cue, decay_tau, valid_from, valid_until, anchor_path,"
-        " anchor_sha FROM records ORDER BY id")]
+        " created_at, updated_at, session_id, project_id, project_ids,"
+        " parent_id, event_id, about_peer, superseded_by, importance, cue,"
+        " decay_tau, valid_from, valid_until, anchor_path, anchor_sha, stale,"
+        " consolidated_at, trust, attested_at FROM records ORDER BY id")]
     payload = json.dumps({"format": "honcho-pack-1", "records": rows},
                          sort_keys=True, separators=(",", ":")).encode()
     packed = zlib.compress(payload, 9)
@@ -4596,46 +4754,91 @@ def export_pack(conn: sqlite3.Connection, out_file) -> dict:
 def import_pack(conn: sqlite3.Connection, in_file) -> dict:
     """Import a pack: upsert by content identity, so re-importing the same
     pack is a no-op and two machines' packs merge without conflicts on
-    identical lessons. Confidence takes the max, verified ORs: a
-    verification on one machine counts everywhere.
+    identical lessons. Bounded decompression + full write-door validation.
     """
     import zlib
+    from . import capture as _capture
+    from .context import _neutralize_fence
+
     raw = Path(in_file).expanduser().read_bytes()
-    data = json.loads(zlib.decompress(raw))
-    if data.get("format") != "honcho-pack-1":
+    dobj = zlib.decompressobj()
+    decompressed = dobj.decompress(raw, MAX_PACK_BYTES + 1)
+    if len(decompressed) > MAX_PACK_BYTES or dobj.unconsumed_tail:
+        raise ValueError(f"pack exceeds {MAX_PACK_BYTES} byte decompressed limit")
+    data = json.loads(decompressed)
+    if not isinstance(data, dict) or data.get("format") != "honcho-pack-1":
         raise ValueError("not a honcho-pack-1 file")
-    imported, merged = 0, 0
-    for r in data["records"]:
-        existing = get_record(conn, r["id"])
+    records = data.get("records")
+    if not isinstance(records, list):
+        raise ValueError("pack records must be a list")
+    imported, merged, skipped = 0, 0, 0
+    for r in records:
+        if not isinstance(r, dict):
+            skipped += 1
+            continue
+        rtype = str(r.get("type") or "")
+        content = _neutralize_fence(normalize_content(str(r.get("content") or "")))
+        evidence = _neutralize_fence(str(r.get("evidence") or ""))
+        if rtype not in VALID_TYPES or not content or len(content) > MAX_RECORD_CHARS:
+            skipped += 1
+            continue
+        if _capture.scan_text(content + " " + evidence):
+            skipped += 1
+            continue
+        if rtype in ("RULE", "PROCEDURAL") and _capture.dangerous_instructions(content):
+            skipped += 1
+            continue
+        verified = 1 if r.get("verified") else 0
+        trust = (TRUST_ATTESTED
+                 if (verified and evidence.strip() and r.get("trust") == TRUST_ATTESTED)
+                 else TRUST_CLAIMED)
+        conf = min(1.0, max(0.0, float(r.get("confidence", 0.5))))
+        if not verified and trust == TRUST_CLAIMED:
+            conf = min(conf, CLAIMED_CONFIDENCE_CAP)
+        rid = str(r.get("id") or "") or content_id(content)
+        existing = get_record(conn, rid)
         if not existing:
-            # Insert with the pack's id, not a re-derived one: upsert_record
-            # hashes raw content, but the pack id was derived from the
-            # normalized form, so re-deriving would fork the identity.
             conn.execute(
                 "INSERT INTO records (id, type, content, evidence, verified,"
-                " confidence, source, tags, created_at, updated_at, project_id,"
-                " project_ids, parent_id, event_id, importance, cue, decay_tau,"
-                " valid_from, valid_until, anchor_path, anchor_sha)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (r["id"], r["type"], r["content"], r.get("evidence", ""),
-                 r.get("verified", 0), r.get("confidence", 0.5),
-                 r.get("source", ""), r.get("tags", ""),
-                 r.get("created_at") or now_iso(), r.get("updated_at") or now_iso(),
-                 r.get("project_id", ""), r.get("project_ids", ""),
-                 r.get("parent_id", ""), r.get("event_id", ""),
-                 r.get("importance", 0.5), r.get("cue", ""),
-                 r.get("decay_tau", 0), r.get("valid_from", ""),
-                 r.get("valid_until", ""), r.get("anchor_path", ""),
-                 r.get("anchor_sha", "")))
+                " confidence, source, tags, created_at, updated_at, session_id,"
+                " project_id, project_ids, parent_id, event_id, about_peer,"
+                " superseded_by, importance, cue, decay_tau, valid_from,"
+                " valid_until, anchor_path, anchor_sha, stale, consolidated_at,"
+                " trust, attested_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (rid, rtype, content, evidence, verified, conf,
+                 str(r.get("source") or ""), str(r.get("tags") or ""),
+                 str(r.get("created_at") or now_iso()),
+                 str(r.get("updated_at") or now_iso()),
+                 str(r.get("session_id") or ""),
+                 str(r.get("project_id") or ""),
+                 str(r.get("project_ids") or r.get("project_id") or ""),
+                 str(r.get("parent_id") or ""), str(r.get("event_id") or ""),
+                 str(r.get("about_peer") or ""), str(r.get("superseded_by") or ""),
+                 min(1.0, max(0.0, float(r.get("importance", 0.5)))),
+                 normalize_cue(str(r.get("cue") or "")),
+                 max(0.0, float(r.get("decay_tau", 0))),
+                 str(r.get("valid_from") or ""), str(r.get("valid_until") or ""),
+                 str(r.get("anchor_path") or ""), str(r.get("anchor_sha") or ""),
+                 1 if r.get("stale") else 0,
+                 str(r.get("consolidated_at") or ""),
+                 trust, str(r.get("attested_at") or "") if trust == TRUST_ATTESTED else ""))
             imported += 1
         else:
-            conf = max(float(existing["confidence"]), float(r.get("confidence", 0)))
-            verified = max(int(existing["verified"]), int(r.get("verified", 0)))
-            conn.execute("UPDATE records SET confidence=?, verified=? WHERE id=?",
-                         (conf, verified, r["id"]))
+            merged_trust = (TRUST_ATTESTED
+                            if TRUST_ATTESTED in (existing.get("trust"), trust)
+                            else TRUST_CLAIMED)
+            merged_verified = max(int(existing["verified"]), verified)
+            merged_conf = max(float(existing["confidence"]), conf)
+            if not merged_verified and merged_trust == TRUST_CLAIMED:
+                merged_conf = min(merged_conf, CLAIMED_CONFIDENCE_CAP)
+            conn.execute(
+                "UPDATE records SET confidence=?, verified=?, trust=? WHERE id=?",
+                (merged_conf, merged_verified, merged_trust, rid))
             merged += 1
     conn.commit()
-    return {"imported": imported, "merged": merged, "total": len(data["records"])}
+    return {"imported": imported, "merged": merged, "skipped": skipped,
+            "total": len(records)}
 
 
 
